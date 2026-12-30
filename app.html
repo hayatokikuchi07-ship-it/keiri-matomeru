@@ -86,7 +86,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <div hidden><input type="file" id="cam" accept="image/*" capture="environment"><input type="file" id="more" accept="image/*" capture="environment"><input type="file" id="pick" accept="image/*,.pdf" multiple></div>
 <main id="main"><p style="text-align:center;padding:40px 0" class="muted">開いています…</p></main>
 <nav id="nav"></nav>
-<script>window.BUILD = '2026-12-31 02:37';</script>
+<script>window.BUILD = '2026-12-31 02:50';</script>
 <script>
 /* クレカ・レシート集計 — 計算の中身（画面なし）
  * ブラウザでも Node でも同じコードが動く。同じ入力なら毎回同じ結果を返す。
@@ -1642,14 +1642,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
         <div class="m" style="flex:1">
           <div class="p">${busy ? `<b>${esc(window.LocalRead && LocalRead.step || '読み取っています…')}</b>` : e.store ? esc(e.store) : '<span class="muted">お店：—</span>'}</div>
           <div class="s">${e.date ? esc(md(e.date)) : '日付：—'} ・ <b>${e.total != null ? yen(e.total) : '金額：—'}</b></div>
-          <div class="s">${r.category ? `<b>${esc(r.category)}</b>` : '何の費用：まだ'}${r.memo ? ' ・ ' + esc(r.memo) : ''}${pay ? ' ・ ' + esc(pay) : ''}</div>
+          <div class="s">${r.category ? `<b>${esc(r.category)}</b>` : raw.id === sheetFor || open || dup ? '何の費用：まだ' : `<select data-catfor="${esc(r.id)}" style="width:auto;min-height:44px;margin:4px 0;border-color:var(--warn)"><option value="">何の費用？ 選んでください</option>${S.settings.categories.map(c => `<option>${esc(c)}</option>`).join('')}</select>`}${r.memo ? ' ・ ' + esc(r.memo) : ''}${pay ? ' ・ ' + esc(pay) : ''}</div>
           <div class="s" style="margin-top:2px">${!savedIds.has(r.id) ? `<span class="st sq">${saveBad && !saving ? '⚠ まだ保存できていません' : '保存しています…'}</span>` : '<span class="st sc">✓ 保存済み</span>'}${justSaved === r.id ? ' <b style="color:var(--ok)">いま保存しました</b>' : ''} ${st}</div>
         </div>
         ${open || dup || busy ? '' : `<button class="btn sm" data-recedit="${esc(r.id)}">直す</button>`}</div>`;
     const form = !open ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:${need ? 'var(--warn-bg)' : 'var(--bg)'}">
         <div class="s" style="margin-bottom:6px"><b>${need ? (raw.manual || raw.text ? '読めない所がありました。' : '自動で読み取れませんでした。') + '金額と日付を入れて「これで保存」を押してください' + (readErr.has(r.id) ? `<br><span class="muted">理由：${esc(readErr.get(r.id))}</span>` : '') : raw.readBy === 'Claude' ? '読み取った内容を直して「これで保存」' : '直して「これで保存」'}</b></div>
         <div class="row" style="gap:6px"><input type="date" data-rd="${esc(r.id)}" value="${esc(e.date || '')}" style="width:9.5em"><input type="number" inputmode="numeric" data-rt="${esc(r.id)}" value="${e.total != null ? esc(e.total) : ''}" placeholder="金額" style="width:7em"><input type="text" data-rs="${esc(r.id)}" value="${esc(e.store || '')}" placeholder="お店" style="flex:1;min-width:6em"></div>
-        <div class="row" style="gap:6px;margin-top:6px"><select data-rc="${esc(r.id)}" style="flex:1"><option value="">何の費用（あとで帳簿でも選べます）</option>${S.settings.categories.map(c => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        <div class="row" style="gap:6px;margin-top:6px"><select data-rc="${esc(r.id)}" style="flex:1"><option value="">何の費用</option>${S.settings.categories.map(c => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
           <select data-rp="${esc(r.id)}" style="flex:1">${[['', '払い方：自動'], ['card', 'カード'], ['cash', '現金'], ['emoney', '電子マネー・QR']].map(([v, l]) => `<option value="${v}" ${v === handPay(r.id) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm pri" data-rsave="${esc(r.id)}">これで保存</button>${need ? '' : `<button class="btn sm" data-recedit="">やめる</button>`}${Store.ocr && raw.readBy !== '人' && !fixedTx(r.id) || need && !raw.text && !raw.manual ? `<button class="btn sm" data-reread="${esc(r.id)}">もう一度読み取る</button>` : ''}<span style="flex:1"></span><button class="btn sm danger" data-rectrash="${esc(r.id)}">消す</button></div></div>`;
     const gBox = !guess(r) || busy || open || dup ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:var(--warn-bg)"><b>金額は ${yen(e.total)} で合っていますか？</b><div class="muted">${raw.check ? '続きの写真が読めませんでした。' : '「合計」がはっきり読めなかったので、推測です。'}</div><div class="row" style="margin-top:6px"><button class="btn sm pri" data-guessok="${esc(r.id)}">合っている</button><button class="btn sm" data-recedit="${esc(r.id)}">違う（直す）</button></div></div>`;
@@ -1676,7 +1676,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     S.trash.push({ kind: 'receipt', ts: now(), user: S.settings.user, label: `${(x.ext.date || '').slice(5).replace('-', '/')} ${x.ext.store || 'レシート'} ${x.ext.total != null ? yen(x.ext.total) : ''}`.trim(), data: r }); log(id, 'ゴミ箱へ', '', '');
     if (sheetFor === id) sheetFor = null; editRec = null; return true; };
   // 小さな写真を、画面を描いたあとで読み込む
-  const thumbs = new Map();
+  const thumbs = new Map(), noCat = r => !r.category && !r.catLater;
   // 見えている写真だけ、1枚ずつ読む（同じ写真を何度も取りに行かない）
   const thumbGet = new Map(); let thumbQ = Promise.resolve();
   const thumbLoad = id => { if (!thumbGet.has(id)) { const p = thumbQ = thumbQ.then(async () => { if (thumbs.has(id)) return; try { const d = await Store.getPhoto(id); thumbs.set(id, d && /^(data:image|\/_blob\/|blob:|https:)/.test(d) ? d : ''); } catch (e) { thumbs.set(id, ''); } }); thumbGet.set(id, p); } return thumbGet.get(id); };
@@ -1686,18 +1686,22 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   function vRec() {
     const recs = (R ? R.receipts : []).slice().sort((a, b) => String(b.uploaded_at).localeCompare(a.uploaded_at));
     const last = sheetFor && S.receipts.find(x => x.id === sheetFor);
-    const camBtn = nativeCam()
+    const lr = last && R.receipts.find(x => x.id === last.id), isDup = lr && (R.dup.has(lr.id) || R.suspect.has(lr.id));
+    // 撮ることと項目を選ぶことを1組にする：いま撮ったレシートの項目を選ぶまで、次のレシートは撮れない（「わからない」も選べる）
+    const mustCat = lr && !isDup && noCat(last);
+    const camBtn = mustCat ? '<button class="btn" disabled data-catfirst style="width:100%;min-height:72px;font-size:17px;border-radius:16px">↑ 項目を選ぶと次を撮れます</button>' : nativeCam()
       ? `<label for="cam" class="btn pri" style="cursor:pointer;width:100%;min-height:${last ? 96 : 220}px;font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px"><span style="font-size:${last ? 30 : 56}px;line-height:1">📷</span>${last ? '次のレシートを撮る' : 'レシートを撮る'}</label>`
       : `<button class="btn pri" data-camopen style="width:100%;min-height:${last ? 96 : 220}px;font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px"><span style="font-size:${last ? 30 : 56}px;line-height:1">📷</span>${last ? '次のレシートを撮る' : 'レシートを撮る'}</button>`;
     // 「次のレシート」と「同じレシートの続き」を選べる。選び間違えても、ドライブ版は文字から自動で見分ける
     const more = last && nativeCam() ? `<button class="btn" ${Store.ocr ? 'data-reccont' : `data-recmore="${esc(last.id)}"`} style="width:100%;min-height:64px;font-size:18px;margin:${Store.ocr ? '10px 0 0' : '0 0 10px'};border:2px solid var(--acc);color:var(--acc-ink);font-weight:700">↓ 同じレシートの続きを撮る</button>` : '';
     // 撮った直後：読み取った中身と、必要な質問だけ
-    const lr = last && R.receipts.find(x => x.id === last.id), isDup = lr && (R.dup.has(lr.id) || R.suspect.has(lr.id));
     const sheet = !lr ? '' : `<div class="card list" style="border:2px solid ${isDup ? 'var(--warn)' : 'var(--ok)'}">
-        <div style="font-weight:700;color:${isDup ? 'var(--warn-ink)' : 'var(--ok-ink)'}">${isDup ? '確認してください' : !savedIds.has(lr.id) ? saveBad && !saving ? '⚠ まだ保存できていません' : '保存しています…' : guess(lr) ? '金額を確かめてください' : '✓ 保存しました'}</div>${recItem(lr)}
-        ${isDup ? '' : `<div style="margin:10px 0 6px;font-weight:700">何の費用？ <span class="muted" style="font-weight:400">（あとでもOK）</span></div>
-        <div class="chips">${QUICK.map(c => `<button class="chip ${last.category === c ? 'on' : ''}" data-setcat="${esc(c)}">${esc(c)}</button>`).join('')}<select data-setcatsel style="width:auto;min-height:44px"><option value="">ほか</option>${S.settings.categories.filter(c => !QUICK.includes(c)).map(c => `<option ${last.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div style="font-weight:700;color:${isDup ? 'var(--warn-ink)' : 'var(--ok-ink)'}">${isDup ? '確認してください' : !savedIds.has(lr.id) ? saveBad && !saving ? '⚠ まだ保存できていません' : '保存しています…' : guess(lr) ? '金額を確かめてください' : '✓ 保存しました'}</div>
+        ${isDup ? '' : `<div data-catbox style="margin:10px 0;padding:10px;border-radius:8px;${mustCat ? 'background:var(--warn-bg);border:2px solid var(--warn)' : 'background:var(--bg)'}"><div style="margin:0 0 6px;font-weight:700">${mustCat ? '何の費用ですか？ 1つ選んでください' : '何の費用？'}</div>
+        <div class="chips">${QUICK.map(c => `<button class="chip ${last.category === c ? 'on' : ''}" data-setcat="${esc(c)}">${esc(c)}</button>`).join('')}<select data-setcatsel style="width:auto;min-height:44px"><option value="">ほか</option>${S.settings.categories.filter(c => !QUICK.includes(c)).map(c => `<option ${last.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select><button class="chip ${last.catLater && !last.category ? 'on' : ''}" data-catlater>わからない</button></div>
         ${MEAL.includes(last.category) ? `<div class="row" style="margin-top:8px"><input type="text" id="memo" value="${esc(last.memo || '')}" placeholder="誰と何人（例：〇〇様と4人）" style="flex:1"><button class="btn sm pri" data-setmemo>保存</button></div>` : ''}
+        </div>`}${recItem(lr)}
+        ${isDup ? '' : `
         <div class="row" style="margin-top:10px"><span style="flex:1"></span>${editRec === last.id || !reading.has(last.id) && (lr.ext.total == null || !lr.ext.date) ? '' : `<button class="btn sm danger" data-rectrash="${esc(last.id)}">間違えたので消す</button>`}</div>`}
       </div>`;
     const rest = recs.filter(r => !last || r.id !== last.id), waits = r => R.dup.has(r.id) && R.dup.get(r.id).how !== '人' || R.suspect.has(r.id);
@@ -1812,7 +1816,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
       <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;margin-top:4px">${conf ? `<span style="flex:1"><b>${esc(t.category || '')}</b>${exAt(t) ? ` <span class="st">freee へ書き出し済み</span>` : ''}</span><button class="btn sm" data-unconf="${esc(t.id)}">やり直す</button>` : `${catSel(t.id, t.category, t.cands)}<button class="btn sm pri" data-conf="${esc(t.id)}">OK</button>`}</div>
       ${!conf && t.suggestedBy ? `<div class="muted" style="flex-basis:100%;font-size:13px">候補の理由：${esc(t.suggestedBy)}</div>` : ''}</div>`;
     const tabBtn = (k, l, n) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${l} ${n}</button>`;
-    const say = { q: 'アプリだけでは決められなかったものです。答えると「科目を選ぶ」へ進みます。', todo: '金額と証拠はそろっています。科目が合っていれば OK を押してください。', done: '3つともそろいました。下のボタンで freee に渡せます。' }[tab];
+    const say = { q: 'アプリだけでは決められなかったものです。科目を選んで決めたものは、そのまま「完了」に入ります。', todo: '金額と証拠はそろっています。科目が合っていれば OK を押してください。', done: '3つともそろいました。下のボタンで freee に渡せます。' }[tab];
     let body = '';
     if (tab === 'q') { const su = S.settings.smallUnder || 0; body = qCards() + (!S.cardRows.length ? '' : `<details class="card" id="smallbox" ${smallOpen ? 'open' : ''}><summary style="cursor:pointer">設定：少額で証拠のないもの（今は${su ? yen(su) + '未満は聞かない' : '全部聞く'}）</summary><p class="muted" style="margin:6px 0">この金額より安く、レシートも注文も見つからないものは聞かずに、${esc(S.settings.smallCategory)}を候補にして「科目を選ぶ」に入れます。</p><div class="chips">${[0, 1000, 3000, 5000].map(v => `<button class="chip ${su === v ? 'on' : ''}" data-small="${v}">${v ? yen(v) + '未満' : '全部聞く'}</button>`).join('')}</div>
         <div class="row" style="margin-top:6px"><span class="muted">名前から科目が分からないときの科目</span><select data-smallcatsel style="width:auto">${S.settings.categories.map(c => `<option ${c === S.settings.smallCategory ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
@@ -1837,6 +1841,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   const canExp = t => t.amount != null && !!t.date && t.method !== '翌月明細待ち' && !t.maybeSame;
   const exAt = t => exKeys(t).length > 0;
 
+  // 質問で人が科目を選んだら、それで決まり（「科目を選ぶ」でもう一度 OK を押させない）。同じ支払いかを聞いている途中のものだけは、まだ決めない
+  const ansCat = (row, cat) => { const id = 'T:' + row, t = R.tx.find(x => x.id === id); if (t && !t.maybeSame) return confirmTx(t, cat); S.overrides[id] = { ...(S.overrides[id] || {}), category: cat }; };
   async function answer(i, act, arg) {
     if (String(i).startsWith('g:')) return answerGroup(i);
     const w = R.whatIs[+i]; if (!w) return;
@@ -1844,7 +1850,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (act === 'cat') {
       const cat = (document.querySelector(`[data-cat="${CSS.escape('q:' + w.row)}"]`) || {}).value || '';
       if (!cat) return toast('勘定科目を選んでください');
-      const id = 'T:' + w.row; S.overrides[id] = { ...(S.overrides[id] || {}), category: cat };
+      ansCat(w.row, cat);
       d({ type: 'noevidence', row: w.row });
       const rb = document.querySelector(`[data-rule="${CSS.escape(w.row)}"]`);
       if (rb && rb.checked) { S.settings.rules.push({ word: rb.value, business: '', category: cat, noEvidence: true }); log('設定', '決まりを追加', '', `${rb.value}：${cat}`); }
@@ -1856,17 +1862,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (act === 'cardwait') d({ type: 'method', receipt: w.receipt, method: '翌月明細待ち' });
     if (act === 'platother') d({ type: 'platpay', platform: w.platform, pay: 'カード以外（ギフト残高など）' });
     if (act === 'personal') d({ type: 'platbiz', platform: w.platform, biz: false });
-    await commit('記録しました');
+    await commit(act === 'cat' ? '決めました。「完了」に入りました' : '記録しました');
   }
   async function answerGroup(gid) {
     const wd = gid.slice(2), cat = (document.querySelector(`[data-cat="${CSS.escape(gid)}"]`) || {}).value || '';
     if (!cat) return toast('勘定科目を選んでください');
     const ws = R.whatIs.filter(w => w.kind === 'noevidence' && ruleWord((rowBy(w.row) || {}).payee) === wd);
-    ws.forEach(w => { const id = 'T:' + w.row; S.overrides[id] = { ...(S.overrides[id] || {}), category: cat }; S.decisions.push({ type: 'noevidence', row: w.row, ts: now(), user: S.settings.user }); });
+    ws.forEach(w => { ansCat(w.row, cat); S.decisions.push({ type: 'noevidence', row: w.row, ts: now(), user: S.settings.user }); });
     log(wd, 'まとめて答え', '', `${ws.length}件：${cat}`);
     const rb = document.querySelector(`[data-rule="${CSS.escape(gid)}"]`);
     if (rb && rb.checked) { S.settings.rules.push({ word: wd, business: '', category: cat, noEvidence: true }); log('設定', '決まりを追加', '', `${wd}：${cat}`); }
-    await commit(`${ws.length}件 記録しました`);
+    await commit(`${ws.length}件決めました。「完了」に入りました`);
   }
   const confirmTx = (t, cat) => { picked.delete(t.id); S.overrides[t.id] = { ...(S.overrides[t.id] || {}), category: cat, confirmed: true }; log(t.id, '確定', '', cat); };
 
@@ -2022,6 +2028,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (ds.smallcat !== undefined) { return; }
     if (ds.small !== undefined) { smallOpen = true; const v = +ds.small; log('設定', '少額で聞かない', S.settings.smallUnder || 0, v); S.settings.smallUnder = v; return commit(v ? `${yen(v)}未満は聞かないようにしました` : '全部聞くようにしました'); }
     if (ds.skip) { const [k, on] = ds.skip.split('|'), key = k.startsWith('h:') ? 'skipHolders' : 'skipCards', v = k.slice(2); const list = (S.settings[key] || []).filter(x => x !== v); if (on === '1') list.push(v); S.settings[key] = list; log('設定', '帳簿に使うカード', v, on === '1' ? '使わない' : '使う'); return commit(on === '1' ? `${v} は帳簿に使わないようにしました` : `${v} を帳簿に使います`); }
+    if ('catlater' in ds) { const r = S.receipts.find(x => x.id === sheetFor); if (!r) return; log(r.id, 'レシートの費用', r.category || '', 'わからない'); r.category = ''; r.catLater = 1; return commit(''); }
     if (ds.setcat !== undefined) { const r = S.receipts.find(x => x.id === sheetFor); if (!r) return; const c = r.category === ds.setcat ? '' : ds.setcat; log(r.id, 'レシートの費用', r.category || '', c); r.category = c; return commit(''); }
     if ('setmemo' in ds) { const r = S.receipts.find(x => x.id === sheetFor); if (!r) return; r.memo = ($('#memo').value || '').trim(); log(r.id, 'レシートのひとこと', '', r.memo); return commit('保存しました'); }
     if (ds.reccat !== undefined) { recCat = recCat === ds.reccat ? null : ds.reccat; return render(); }
@@ -2037,6 +2044,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (e.target.dataset.cat) { picked.set(e.target.dataset.cat, e.target.value); if (view === 'book' && tab === 'todo') { keepDraft = true; render(); } return; }
     if (id === 'bkfile') { const f = e.target.files[0]; if (!f) return; try { bkWait = await B.open(await f.arrayBuffer()); } catch (err) { bkWait = null; toast(err.message); } bkOpen = true; return render(); }
     if (e.target.dataset.smallcatsel !== undefined) { log('設定', '少額のときの科目', S.settings.smallCategory, e.target.value); S.settings.smallCategory = e.target.value; return commit('少額のときの科目を変えました'); }
+    if (e.target.dataset.catfor) { const r = S.receipts.find(x => x.id === e.target.dataset.catfor); if (r && e.target.value) { log(r.id, 'レシートの費用', r.category || '', e.target.value); r.category = e.target.value; keepDraft = true; return commit(''); } return; }
     if (e.target.dataset.setcatsel !== undefined) { const r = S.receipts.find(x => x.id === sheetFor); if (r && e.target.value) { log(r.id, 'レシートの費用', r.category || '', e.target.value); r.category = e.target.value; return commit(''); } return; }
     if (e.target.dataset.reccatsel !== undefined) { recCat = e.target.value || null; return render(); }
     if (id === 'more') { const f = e.target.files[0]; e.target.value = ''; if (f && moreFor) return addMore(moreFor, f); return; }
