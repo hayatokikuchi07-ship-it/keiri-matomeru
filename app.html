@@ -86,7 +86,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <div hidden><input type="file" id="cam" accept="image/*" capture="environment"><input type="file" id="more" accept="image/*" capture="environment"><input type="file" id="pick" accept="image/*,.pdf" multiple></div>
 <main id="main"><p style="text-align:center;padding:40px 0" class="muted">開いています…</p></main>
 <nav id="nav"></nav>
-<script>window.BUILD = '2026-12-31 01:35';</script>
+<script>window.BUILD = '2026-12-31 01:52';</script>
 <script>
 /* クレカ・レシート集計 — 計算の中身（画面なし）
  * ブラウザでも Node でも同じコードが動く。同じ入力なら毎回同じ結果を返す。
@@ -1298,10 +1298,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   const findCam = async () => { if (!Store.sync || pageCam()) return; try { const r = await fetch(CAM, { cache: 'no-cache', credentials: 'omit' }); if (r.ok && /keiri-cam/.test(await r.text())) { camExt = true; keepDraft = true; if (R) render(); } } catch (e) { } };
   const nativeCam = () => !pageCam() && !camExt;
   function openExt() {
-    const k = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2), o = new URL(CAM).origin, w = window.open(CAM + '#' + encodeURIComponent(JSON.stringify({ o: self.origin, k })), '_blank');
+    const k = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2), o = new URL(CAM).origin, w = window.open(CAM + '#' + encodeURIComponent(JSON.stringify({ o: self.origin, k, h: sheetFor ? 1 : 0 })), '_blank');
     const off = () => { camExt = false; window.removeEventListener('message', on); keepDraft = true; render(); toast('続けて撮るカメラを開けませんでした。スマホのカメラで撮ってください'); };
     let up = false; const on = e => { if (e.source !== w || e.origin !== o || !e.data || e.data.k !== k) return; const m = e.data; up = true;
-      if (m.t === 'photo' && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(m.d || '') && m.d.length < 8e6) addReceipts([{ dataUrl: m.d, type: 'image/jpeg', done: ok => { try { w.postMessage({ k, n: m.n, ok }, o); } catch (x) { } } }]);
+      if (m.t === 'photo' && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(m.d || '') && m.d.length < 8e6) addReceipts([{ dataUrl: m.d, type: 'image/jpeg', cont: m.c === 1, done: ok => { try { w.postMessage({ k, n: m.n, ok }, o); } catch (x) { } } }]);
       if (m.t === 'nocam') off(); if (m.t === 'end') window.focus(); };
     if (!w) return off(); window.addEventListener('message', on); setTimeout(() => { if (!up) { try { w.close(); } catch (e) { } off(); } }, 15000);
   }
@@ -1350,7 +1350,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
         again = false; const l = S.receipts.slice().sort((a, b) => a.uploaded_at < b.uploaded_at ? -1 : 1);
         for (let i = 1; i < l.length; i++) {
           const r = l[i]; if (reading.has(l[i - 1].id) || reading.has(r.id)) break; // 前の写真を読み終えてから
-          if (!fresh.has(r.id) || r.nj || !C.readable(r.text)) continue;
+          if (r.nj) continue;
+          // 「続き」と選んで撮った写真は、読めたかどうかに関係なく、ひとつ前とつなぐ
+          if (r.cont) { const b = l[i - 1]; if (fixedTx(b.id)) continue; await merge(b, r, C.judgePair({ text: b.text, ext: extOf(b), parts: b.parts }, { text: r.text, ext: extOf(r), parts: r.parts }) || { how: 'cont' }); again = true; break; }
+          if (!fresh.has(r.id) || !C.readable(r.text)) continue;
           let q = i - 1; while (q > 0 && !C.readable(l[q].text) && !l[q].readBy) q--; const p = l[q]; // 間に読めない写真が挟まっていたら、その前と比べる
           if (!p.text || !r.text || p.readBy || r.readBy || fixedTx(p.id) || new Date(r.uploaded_at) - new Date(p.last_at || p.uploaded_at) > 5 * 6e4) continue;
           const v = C.judgePair({ text: p.text, ext: extOf(p), parts: p.parts }, { text: r.text, ext: extOf(r), parts: r.parts }); if (!v) continue;
@@ -1388,7 +1391,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     } catch (e) { toast('つなげられませんでした：' + e.message); }
     finally { sending--; keepDraft = true; render(); }
   }
-  let moreFor = null;
+  let moreFor = null, contNext = false;
   // 細長いレシートは、上から順に何回かに分けて撮り、縦につなげて1枚にする
   let camStream = null, shots = [];
   const stopCam = () => { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; const o = $('#camview'); if (o) o.remove(); };
@@ -1402,19 +1405,19 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     o.style.cssText = 'position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column;color:#fff';
     o.innerHTML = `<div style="flex:1;position:relative;overflow:hidden"><video id="camv" autoplay playsinline muted style="width:100%;height:100%;object-fit:contain"></video>
         <div style="position:absolute;inset:6% 14%;border:2px dashed rgba(255,255,255,.7);border-radius:8px;pointer-events:none"></div>
-        <div id="camtip" style="position:absolute;top:10px;left:0;right:0;text-align:center;font-size:15px;text-shadow:0 1px 3px #000">${Store.ocr ? 'どんどん撮ってください。続きか別かは、自動で見分けます' : 'レシートを枠に合わせて撮ってください'}</div></div>
+        <div id="camtip" style="position:absolute;top:10px;left:0;right:0;text-align:center;font-size:15px;text-shadow:0 1px 3px #000">${Store.ocr ? 'レシートを撮ってください' : 'レシートを枠に合わせて撮ってください'}</div></div>
       <div style="padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111">
-        <button class="btn sm" data-camclose style="background:#333;color:#fff;border-color:#333">やめる</button>
+        ${Store.ocr ? '<button class="btn sm" data-camcont disabled style="background:#333;color:#fff;border-color:#888;min-height:56px;line-height:1.3">同じレシートの<br>続きを撮る</button>' : '<button class="btn sm" data-camclose style="background:#333;color:#fff;border-color:#333">やめる</button>'}
         <button data-camshot aria-label="撮る" style="width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#c8c8c8"></button>
-        <button class="btn sm pri" data-camdone disabled>完了</button></div>`;
-    document.body.appendChild(o); $('#camv').srcObject = camStream;
+        <button class="btn sm pri" data-camdone ${Store.ocr ? '' : 'disabled'}>完了</button></div>`;
+    document.body.appendChild(o); $('#camv').srcObject = camStream; camTip();
   }
-  const camTip = () => { const t = $('#camtip'), d = $('[data-camdone]'); if (!t) return; d.disabled = !shots.length; d.textContent = shots.length ? `完了（${shots.length}枚）` : '完了'; t.textContent = Store.ocr ? (shots.length ? `${shots.length}枚撮りました。続けてどうぞ` : 'どんどん撮ってください。続きか別かは、自動で見分けます') : shots.length ? `${shots.length}枚撮りました。長いレシートなら、続きの部分を撮ってください（上から順に、少し重ねて）` : 'レシートを枠に合わせて撮ってください'; };
+  const camTip = () => { const t = $('#camtip'), d = $('[data-camdone]'); if (!t) return; d.disabled = !Store.ocr && !shots.length; { const c = $('[data-camcont]'); if (c) c.disabled = !shots.length && !sheetFor; } d.textContent = shots.length ? `完了（${shots.length}枚）` : '完了'; t.textContent = Store.ocr ? (shots.length ? `${shots.length}枚撮りました。続けてどうぞ` : 'レシートを撮ってください') : shots.length ? `${shots.length}枚撮りました。長いレシートなら、続きの部分を撮ってください（上から順に、少し重ねて）` : 'レシートを枠に合わせて撮ってください'; };
   // ドライブ版：1枚ずつすぐ送り、続きか別かは読んだ文字から自動で見分ける
-  const camShot = () => { const v = $('#camv'); if (!v || !v.videoWidth) return; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); shots.push(Store.ocr ? 1 : c); if (Store.ocr) addReceipts([{ dataUrl: c.toDataURL('image/jpeg', 0.9), type: 'image/jpeg' }]); camTip(); };
+  const camShot = cont => { const v = $('#camv'); if (!v || !v.videoWidth) return; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); shots.push(Store.ocr ? 1 : c); if (Store.ocr) addReceipts([{ dataUrl: c.toDataURL('image/jpeg', 0.9), type: 'image/jpeg', cont: cont === true }]); camTip(); };
   // 何枚かを、幅をそろえて縦につなげる
   const stitch = cs => { const W = Math.min(1600, Math.max(...cs.map(c => c.width))), hs = cs.map(c => Math.round(c.height * W / c.width)), out = document.createElement('canvas'); out.width = W; out.height = hs.reduce((a, b) => a + b, 0); const g = out.getContext('2d'); let y = 0; cs.forEach((c, i) => { g.drawImage(c, 0, y, W, hs[i]); y += hs[i]; }); return out.toDataURL('image/jpeg', 0.9); };
-  async function camDone() { if (!shots.length) return; if (Store.ocr) { shots = []; return stopCam(); } const url = shots.length === 1 ? shots[0].toDataURL('image/jpeg', 0.9) : stitch(shots); const n = shots.length; const urls = shots.map(c => c.toDataURL('image/jpeg', 0.9)); stopCam(); shots = []; await addReceipts([{ dataUrl: url, type: 'image/jpeg', parts: n, urls }]); }
+  async function camDone() { if (Store.ocr) { shots = []; return stopCam(); } if (!shots.length) return; const url = shots.length === 1 ? shots[0].toDataURL('image/jpeg', 0.9) : stitch(shots); const n = shots.length; const urls = shots.map(c => c.toDataURL('image/jpeg', 0.9)); stopCam(); shots = []; await addReceipts([{ dataUrl: url, type: 'image/jpeg', parts: n, urls }]); }
 
   // 写真の文字を Claude に読んでもらう（日付・合計・お店だけ）。読むだけで、決めるのは人（結果は画面で直せる）
   const dataToBlob = d => { const [h, b] = String(d).split(','), bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: (h.match(/data:([^;]+)/) || [])[1] || 'image/jpeg' }); };
@@ -1442,7 +1445,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     for (const [i, f] of files.entries()) {
       try {
         const d = await shrink(f), pid = await pool(() => putPhoto(d));
-        const r = { id: uid('r_') + '.jpg', photo: pid, sig: photoSig(d), text: '', memo: '', category: '', uploaded_at: at[i], uploaded_by: S.settings.user, ...(f.parts > 1 ? { parts: f.parts } : {}) };
+        const r = { id: uid('r_') + '.jpg', photo: pid, sig: photoSig(d), text: '', memo: '', category: '', uploaded_at: at[i], uploaded_by: S.settings.user, ...(f.cont ? { cont: 1 } : {}), ...(f.parts > 1 ? { parts: f.parts } : {}) };
         S.receipts.push(r); added.push([r.id, f.urls || [d], d]); reading.add(r.id); fresh.add(r.id); if (f.done) f.done(true);
       } catch (e) { if (f.done) f.done(false); toast('写真を保存できませんでした。もう一度撮ってください：' + e.message); }
       sending--;
@@ -1488,7 +1491,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     const e = r.ext || {}, raw = S.receipts.find(x => x.id === r.id) || {}, busy = reading.has(r.id), need = !busy && (e.total == null || !e.date), open = need || editRec === r.id;
     // 同じレシートの疑い（自動で外したもの・聞いているもの、どちらも同じ見せ方。答えるまで数えない）
     const d0 = R.dup.get(r.id), ofId = d0 ? d0.of : R.suspect.get(r.id), of = ofId && R.receipts.find(x => x.id === ofId), dup = !!of;
-    const mg = r.from ? `<div class="row" style="flex-basis:100%;margin-top:6px;align-items:center"><span class="muted" style="flex:1">写真${r.from.length}枚を、1枚のレシートにまとめました</span><button class="btn sm" data-split="${esc(r.id)}">分ける</button></div>` : '';
+    const mg = r.from ? `<div class="row" style="flex-basis:100%;margin-top:6px;align-items:center"><span class="muted" style="flex:1">同じレシートのようなので、写真${r.from.length}枚を1つにまとめました</span><button class="btn sm" data-split="${esc(r.id)}">違う（分ける）</button></div>` : '';
     const w = R.whatIs.find(x => x.receipt === r.id && /unknownpay|mixed|cardmissing/.test(x.kind)), mt = R.method.get(r.id);
     const pay = e.cardAmount != null && e.pointsUsed ? `カード ${yen(e.cardAmount)}＋ポイント ${yen(e.pointsUsed)}` : e.cardAmount != null && e.cashPaid ? `カード ${yen(e.cardAmount)}＋現金 ${yen(e.cashPaid)}` : mt ? (mt.m === '翌月明細待ち' ? 'カード' : mt.m) : w && w.kind !== 'cardmissing' ? '' : e.card ? 'カード' : e.emoney ? '電子マネー・QR' : e.cash ? '現金' : '';
     const st = dup ? '<span class="st sq">数えていません</span>' : R.links.has(r.id) ? '<span class="st sc">カード明細と一致</span>' : '';
@@ -1540,24 +1543,24 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     const recs = (R ? R.receipts : []).slice().sort((a, b) => String(b.uploaded_at).localeCompare(a.uploaded_at));
     const last = sheetFor && S.receipts.find(x => x.id === sheetFor);
     const camBtn = nativeCam()
-      ? `<label for="cam" class="btn pri" style="cursor:pointer;width:100%;min-height:${last ? 96 : 220}px;font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px"><span style="font-size:${last ? 30 : 56}px;line-height:1">📷</span>${last ? Store.ocr ? '続けて撮る' : '次のレシートを撮る' : 'レシートを撮る'}</label>`
-      : `<button class="btn pri" data-camopen style="width:100%;min-height:${last ? 96 : 220}px;font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px"><span style="font-size:${last ? 30 : 56}px;line-height:1">📷</span>${last ? Store.ocr ? '続けて撮る' : '次のレシートを撮る' : 'レシートを撮る'}</button>`;
+      ? `<label for="cam" class="btn pri" style="cursor:pointer;width:100%;min-height:${last ? 96 : 220}px;font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px"><span style="font-size:${last ? 30 : 56}px;line-height:1">📷</span>${last ? '次のレシートを撮る' : 'レシートを撮る'}</label>`
+      : `<button class="btn pri" data-camopen style="width:100%;min-height:${last ? 96 : 220}px;font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px"><span style="font-size:${last ? 30 : 56}px;line-height:1">📷</span>${last ? '次のレシートを撮る' : 'レシートを撮る'}</button>`;
+    // 「次のレシート」と「同じレシートの続き」を選べる。選び間違えても、ドライブ版は文字から自動で見分ける
+    const more = last && nativeCam() ? `<button class="btn" ${Store.ocr ? 'data-reccont' : `data-recmore="${esc(last.id)}"`} style="width:100%;min-height:64px;font-size:18px;margin:${Store.ocr ? '10px 0 0' : '0 0 10px'};border:2px solid var(--acc);color:var(--acc-ink);font-weight:700">↓ 同じレシートの続きを撮る</button>` : '';
     // 撮った直後：読み取った中身と、必要な質問だけ
     const lr = last && R.receipts.find(x => x.id === last.id), isDup = lr && (R.dup.has(lr.id) || R.suspect.has(lr.id));
     const sheet = !lr ? '' : `<div class="card list" style="border:2px solid ${isDup ? 'var(--warn)' : 'var(--ok)'}">
-        <div style="font-weight:700;color:${isDup ? 'var(--warn-ink)' : 'var(--ok-ink)'}">${isDup ? '確認してください' : saving && !savedIds.has(lr.id) ? '保存しています…' : '✓ 保存しました'}</div>${recItem(lr)}
+        <div style="font-weight:700;color:${isDup ? 'var(--warn-ink)' : 'var(--ok-ink)'}">${isDup ? '確認してください' : saving && !savedIds.has(lr.id) ? '保存しています…' : '✓ 保存しました'}</div>${recItem(lr)}${Store.ocr ? `</div><div style="margin:12px 0">${camBtn}${more}</div>${isDup ? '' : '<div class="card list">'}` : ''}
         ${isDup ? '' : `<div style="margin:10px 0 6px;font-weight:700">何の費用？ <span class="muted" style="font-weight:400">（あとでもOK）</span></div>
         <div class="chips">${QUICK.map(c => `<button class="chip ${last.category === c ? 'on' : ''}" data-setcat="${esc(c)}">${esc(c)}</button>`).join('')}<select data-setcatsel style="width:auto;min-height:44px"><option value="">ほか</option>${S.settings.categories.filter(c => !QUICK.includes(c)).map(c => `<option ${last.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         ${MEAL.includes(last.category) ? `<div class="row" style="margin-top:8px"><input type="text" id="memo" value="${esc(last.memo || '')}" placeholder="誰と何人（例：〇〇様と4人）" style="flex:1"><button class="btn sm pri" data-setmemo>保存</button></div>` : ''}
         <div class="row" style="margin-top:10px"><span style="flex:1"></span>${editRec === last.id || !reading.has(last.id) && (lr.ext.total == null || !lr.ext.date) ? '' : `<button class="btn sm danger" data-rectrash="${esc(last.id)}">間違えたので消す</button>`}</div>`}
-      </div>`;
+      ${Store.ocr && isDup ? '' : '</div>'}`;
     const rest = recs.filter(r => !last || r.id !== last.id), waits = r => R.dup.has(r.id) && R.dup.get(r.id).how !== '人' || R.suspect.has(r.id);
     rest.sort((a, b) => waits(b) - waits(a)); // 聞きたいものを上に
     const tr = S.trash.map((t, i) => ({ t, i })).filter(x => x.t.kind === 'receipt');
-    // 文字を自動で見分けられない版だけ、「続き」と「次のレシート」を選んでもらう
-    const more = last && nativeCam() && !Store.ocr ? `<button class="btn" data-recmore="${esc(last.id)}" style="width:100%;min-height:64px;font-size:18px;margin-bottom:10px;border:2px solid var(--acc);color:var(--acc-ink);font-weight:700">↓ 同じレシートの続きを撮る</button>` : '';
     const wait = sending > 0 ? `<div class="card" id="sending"><b>写真を保存しています…</b><div class="muted">このまま次を撮れます。画面は閉じないでください</div></div>` : '';
-    return `${wait}${more}${sheet}<div style="margin:${last ? '12px 0' : '8px 0 12px'}">${camBtn}</div>
+    return `${wait}${Store.ocr ? '' : more}${sheet}${Store.ocr && sheet ? '' : `<div style="margin:${last ? '12px 0' : '8px 0 12px'}">${camBtn}${Store.ocr ? more : ''}</div>`}
       <div class="row" style="justify-content:center"><label for="pick" class="muted" style="cursor:pointer;text-decoration:underline;padding:10px">写真から選ぶ</label></div>
       ${rest.length ? `<h3>${last ? '前に送ったレシート' : '送ったレシート'}（${rest.length}枚）</h3><div class="card list">${rest.slice(0, 50).map(recItem).join('')}</div>` : ''}
       ${tr.length ? `<details id="trashbox" ${trashOpen ? 'open' : ''} style="margin-top:16px"><summary class="muted" style="padding:10px 0;cursor:pointer">ゴミ箱（${tr.length}枚）</summary><div class="card list">${tr.map(({ t, i }) => `<div class="it" style="cursor:default"><div class="m"><div class="p">${esc(t.label)}</div></div><button class="btn sm" data-restore="${i}">戻す</button></div>`).join('')}<div class="row" style="margin-top:10px"><button class="btn sm danger" data-emptytrash>${pendingEmpty ? 'もう一度押すと、完全に消えます' : 'ゴミ箱を空にする'}</button>${S.trash.length > tr.length ? '<span class="muted">取り消したファイルも一緒に消えます</span>' : ''}</div></div></details>` : ''}`;
@@ -1805,6 +1808,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     $('#nav').innerHTML = [['rec', '📷', 'レシート'], ['up', '⇪', '明細を入れる'], ['book', '≡', '帳簿']].map(([k, i, l]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}"><b>${i}</b>${l}${k === 'book' && n ? `<span class="badge">${n}</span>` : ''}</button>`).join('');
   }
   document.addEventListener('click', async e => {
+    if (e.target.closest && e.target.closest('label[for=cam]')) contNext = false; // 「続き」を押して撮るのをやめた後に、次のレシートを撮ったとき
     const t = e.target.closest('button'); if (!t) return; const ds = t.dataset;
     if (ds.v) { view = ds.v; justSaved = null; sheetFor = null; editRec = null; pendingEmpty = false; if (view !== 'up') justIn = false; render(); window.scrollTo(0, 0); return; }
     if ('start' in ds) return doStart(t);
@@ -1824,6 +1828,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (ds.ans) { const [i, act, arg] = ds.ans.split('|'); return answer(i, act, arg); }
     if (ds.conf) { const tx = R.tx.find(x => x.id === ds.conf); const cat = (document.querySelector(`[data-cat="${CSS.escape(ds.conf)}"]`) || {}).value; if (!tx) return; if (!cat) return toast('勘定科目を選んでください'); confirmTx(tx, cat); return commit(''); }
     if (ds.unconf) { const ut = R.tx.find(x => x.id === ds.unconf), exk = ut ? exKeys(ut) : [], ex = exk.length > 0; if (ex && pendingUnconf !== ds.unconf) { pendingUnconf = ds.unconf; return toast('これはもう freee に書き出しています。外すなら、もう一度押してください（freee 側も直してください）'); } pendingUnconf = null; const o = S.overrides[ds.unconf] = S.overrides[ds.unconf] || { category: (ut || {}).category || '' }; if (o) { o.confirmed = false; log(ds.unconf, '確定を外す', '', ''); } if (ex) exk.forEach(k => delete S.exported[k]); return commit(ex ? 'やり直せるようにしました（freee 側も直してください）' : '確定を外しました'); }
+    if ('reccont' in ds) { contNext = true; return $('#cam').click(); }
+    if ('camcont' in ds) return camShot(true);
     if (ds.recmore) { moreFor = ds.recmore; return $('#more').click(); }
     if (ds.joinprev) return joinPrev(ds.joinprev);
     if (ds.split) return split(ds.split);
@@ -1870,7 +1876,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (e.target.dataset.setcatsel !== undefined) { const r = S.receipts.find(x => x.id === sheetFor); if (r && e.target.value) { log(r.id, 'レシートの費用', r.category || '', e.target.value); r.category = e.target.value; return commit(''); } return; }
     if (e.target.dataset.reccatsel !== undefined) { recCat = e.target.value || null; return render(); }
     if (id === 'more') { const f = e.target.files[0]; e.target.value = ''; if (f && moreFor) return addMore(moreFor, f); return; }
-    if (id === 'cam' || id === 'pick') { const fs = [...e.target.files]; e.target.value = ''; return fs.length ? addReceipts(fs) : undefined; }
+    if (id === 'cam' || id === 'pick') { const fs = [...e.target.files]; e.target.value = ''; const c = id === 'cam' && contNext; contNext = false; if (c && fs[0]) fs[0].cont = true; return fs.length ? addReceipts(fs) : undefined; }
     if (id === 'cardfiles') return addCsvs([...e.target.files], 'card');
     if (id === 'platfiles') return addCsvs([...e.target.files], 'plat');
   });
