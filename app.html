@@ -86,7 +86,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <div hidden><input type="file" id="cam" accept="image/*" capture="environment"><input type="file" id="more" accept="image/*" capture="environment"><input type="file" id="pick" accept="image/*,.pdf" multiple></div>
 <main id="main"><p style="text-align:center;padding:40px 0" class="muted">開いています…</p></main>
 <nav id="nav"></nav>
-<script>window.BUILD = '2026-12-31 01:52';</script>
+<script>window.BUILD = '2026-12-31 02:03';</script>
 <script>
 /* クレカ・レシート集計 — 計算の中身（画面なし）
  * ブラウザでも Node でも同じコードが動く。同じ入力なら毎回同じ結果を返す。
@@ -234,7 +234,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   C.common = (a, b) => { a = C.normName(a); b = C.normName(b); let best = 0; for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (i + k < a.length && a[i + k] === b[j + k]) k++; if (k > best) best = k; } return best; };
   // 読み取り（Claude や人）の結果を、文字から読んだ結果に重ねる。払い方は「支払い欄の言葉」から決める
   C.fromRead = (base, m) => {
-    const e = { ...base, ...m, problems: [] }, w = m.payWords || '';
+    const e = { ...base, ...m, problems: [] }; if (m.total != null) e.totalGuessed = false; const w = m.payWords || '';
     if (w) { e.card = CARD_RE.test(w) || /\biD\b|クレカ|ｸﾚｼﾞｯﾄ/.test(w) || (/タッチ/.test(w) && !EMONEY_RE.test(w)); e.emoney = EMONEY_RE.test(w) && !e.card; e.cash = CASH_RE.test(w); }
     if (m.cardPaid != null) { e.card = true; }
     if (m.cashPaid != null) { e.cash = true; }
@@ -244,6 +244,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     // 現金とカードの両方の印でも、金額で分けられているなら聞かない（併用）
     if (e.cash && e.card && m.cashPaid != null && e.cardAmount != null) e.splitOk = true;
     return e;
+  };
+  // 金額らしい数字を集める（電話・日付・番号・点数・ポイント残高は除く）。sure は ¥・円・3桁区切りのどれかがあるもの
+  const amounts = lines => lines.flatMap((l, i) => /TEL|電話|登録番号|T\d{13}|会員|承認|端末|伝票|番号|残高|累計|ポイント|\d{2,4}-\d{2,4}-\d{3,4}|\*{3,}/i.test(l) || C.parseDate(l) ? [] : [...C.fixOcr(l).matchAll(/(¥\s*)?(\d{1,3}(?:,\d{3})+|\d+)(\s*円)?(?!\s*(?:点|個|コ|%|[:時分]|\d))/g)].filter(m => m[2].replace(/,/g, '').length <= 7 && !/[:.\d]/.test(C.fixOcr(l)[m.index - 1] || '')).map(m => ({ i, l, v: +m[2].replace(/,/g, ''), sure: !!(m[1] || m[3] || /,/.test(m[2])) })));
+  // 合計の裏付け：お預り−お釣り＝その額、小計＋税＝その額、同じ額が2回以上出る（合計とカード・現金）。強い順に選ぶ
+  const backed = am => {
+    const paid = am.filter(x => x.sure || x.v >= 50), pays = new Set(paid.map(x => x.v)), n = v => paid.filter(x => x.v === v).length, all = [...pays].filter(v => v >= 50);
+    const byChange = all.filter(v => all.some(p => p > v && pays.has(p - v)));
+    const byTax = all.filter(v => all.some(s => s < v && pays.has(v - s) && (v - s) / s > 0.06 && (v - s) / s < 0.11));
+    const twice = all.filter(v => n(v) >= 2);
+    for (const c of [twice.filter(v => byTax.includes(v) || byChange.includes(v)), byTax, twice]) if (c.length) return Math.max(...c);
+    const s = paid.filter(x => x.sure && !/預|釣|おつり/.test(x.l)).map(x => x.v); return s.length ? Math.max(...s) : null;
   };
   C.readReceipt = (text, ctx) => {
     const lines = String(text || '').split(/\r?\n/).map(l => C.fixDigits(C.nfkc(l)).trim()
@@ -289,6 +300,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
       }
       if (out.total != null) break;
     }
+    // 読めた合計が、ほかの金額とつじつまが合わないとき（「合計」のとなりの点数・番号などを拾った）は採らず、裏付けのある額を選ぶ。人が確かめる印を付ける
+    { const am = amounts(lines), big = Math.max(0, ...am.map(x => x.v)), t = out.total;
+      const odd = t != null && t >= 0 && (t < 50 ? big >= 50 : big > t * 20) && !(t >= 10 && am.some(x => x.v === t && x.sure));
+      if (odd || (t == null && !/¥\s*\d/.test(all) && am.some(x => x.sure))) { const v = backed(am); if (odd) { out.total = null; out.totalGuessed = true; } if (v != null) { out.total = v; out.totalGuessed = true; } } }
     // 「合計」の言葉がないレシート（「お会計 2名様 ¥9,800」「灯油 96L ¥12,096」）：¥の付いた金額のうち一番大きいもの（人が確かめる印を付ける）
     if (out.total == null && !/領収/.test(all)) { const ys = lines.filter(l => /¥\s*[\d,]+/.test(l) && !/内消費税|内税|消費税|税\s*¥|お預|釣/.test(l)).map(l => C.num(l.slice(l.indexOf('¥'))).shift()).filter(v => v != null && v > 0); if (ys.length) { out.total = Math.max(...ys); out.totalGuessed = true; } }
     // 手書きの領収書など「合計」の言葉がないもの：¥で始まる行の金額
@@ -300,6 +315,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     out.items = lines.filter(l => !/レジ|責|No\.|単価|@|^\s*¥|x\s*\d+点|TEL|電話|〒|\d{2,4}-\d{2,4}-\d{3,4}|T\d{13}|登録番号/i.test(l) && /[¥]\s*[\d,]+|[\d,]{3,}\s*$/.test(l) && !SKIP_TOTAL.test(l) && !TOTAL_KEYS.some(k => l.includes(k)) && !C.parseDate(l)).slice(0, 6)
       .map(l => l.replace(/[¥]?\s*[\d,]+\s*円?\s*$/, '').trim()).filter(x => x && !/^\d/.test(x));
     out.taxLines = C.readTaxLines(lines, out.total, /非課税/.test(all));
+    if (out.total != null && out.total >= 0 && out.total < 50) out.totalGuessed = true; // 50円未満は読み違いが多いので、必ず人に確かめる
+    if (ctx && ctx.check) out.totalGuessed = true; // 「続き」の写真が読めなかった → 金額を人が確かめる
     if (!out.date) out.problems.push('日付が読めない');
     if (out.total == null) out.problems.push(out.currency ? '外貨のため円の金額がない' : '合計が読めない');
     return out;
@@ -358,10 +375,15 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   // カード明細：列名を見て自動で「日付・お店・金額」を探す（カード会社ごとに形が違うため）
   // 見出しのない明細（三井住友カードなど：1行目が名前とカード番号、2行目から「日付, お店, 金額, …」）
   const bareDate = v => /^\s*20\d{2}[\/\-.年]\d{1,2}[\/\-.月]\d{1,2}日?\s*$/.test(C.nfkc(v || ''));
-  const bareRow = r => r.length >= 3 && bareDate(r[0]) && String(r[1] || '').trim() && !/^[\d,.\s]+$/.test(C.nfkc(r[1])) && /^[¥\\]?\s*-?[\d,]+$/.test(C.nfkc(r[2] || '').trim());
+  // ▲1,980・△1,980・−500・(1,980) はマイナス
+  const csvAmt = v => { const t = C.nfkc(v || '').trim().replace(/[−‐–—]/g, '-').replace(/^¥?\s*[▲△]\s*/, '-').replace(/^¥?\s*\(\s*¥?([\d,]+)\s*\)$/, '-$1'); return C.num(t)[0]; };
+  const bareRow = r => r.length >= 3 && bareDate(r[0]) && String(r[1] || '').trim() && !/^[\d,.\s]+$/.test(C.nfkc(r[1])) && /^[¥\\]?\s*[-−▲△]?\s*[\d,]+$/.test(C.nfkc(r[2] || '').trim());
   C.headlessCard = text => { const rs = C.parseCSV(text).filter(r => r.some(x => String(x).trim())), n = rs.filter(bareRow).length; return n >= 1 && n >= rs.length * 0.5 && !rs.slice(0, 10).some(r => r.some(x => /利用日|注文日|日付|購入日|年月日/.test(C.nfkc(x)))); };
   // 日付が数字だけ（20261105・261105）の明細もある
-  const cardDate = v => { const t = C.nfkc(v || '').trim(), m = t.match(/^(20\d{2}|\d{2})(\d{2})(\d{2})$/); return m ? mk(m[1].length === 4 ? +m[1] : 2000 + +m[1], +m[2], +m[3]) : C.parseDate(t); };
+  const cardDate = v => { const t = C.nfkc(v || '').trim(), md = t.match(/^(\d{1,2})\s*[\/月.\-]\s*(\d{1,2})日?$/);
+    // 年のない日付（12/05）：今日から1か月先までで、いちばん新しい年とみる
+    if (md) { const lim = new Date(Date.now() + 31 * 864e5).toISOString().slice(0, 10), y = +lim.slice(0, 4), d = mk(y, +md[1], +md[2]); return d && d > lim ? mk(y - 1, +md[1], +md[2]) : d; }
+    const m = t.match(/^(20\d{2}|\d{2})(\d{2})(\d{2})$/); return m ? mk(m[1].length === 4 ? +m[1] : 2000 + +m[1], +m[2], +m[3]) : C.parseDate(t); };
   C.readCardCsv = (text, cardName, fileName) => {
     const rows = C.parseCSV(text), DATE = /利用日|利用年月日|日付|取引日|購入日/;
     if (C.headlessCard(text)) rows.unshift(['利用日', '利用店名', '利用金額']);
@@ -376,10 +398,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     let section = '';
     const secRe = /\*{2,}\d{4}|様|本人|家族|使用者|利用者/;
     rows.slice(0, hi).forEach(r => { const t = C.nfkc(r.join(' ')).trim(); if (secRe.test(t) && !/合計|小計|お支払/.test(t)) section = t.replace(/\s+/g, ' ').slice(0, 40); });
-    const out = [], seen = {};
+    const out = [], seen = {}; out.skipped = 0;
     rows.slice(hi + 1).forEach((r, k) => {
-      const date = cardDate(r[di]); const amount = C.num(r[ai] || '')[0];
-      if (!date || amount == null || isNaN(amount)) { const t = C.nfkc(r.join(' ')).trim(); if (t && secRe.test(t) && !/合計|小計|お支払/.test(t)) section = t.replace(/\s+/g, ' ').slice(0, 40); return; }
+      const date = cardDate(r[di]); const amount = csvAmt(r[ai]);
+      if (!date || amount == null || isNaN(amount)) { if ((String(r[di] || '').trim() && /\d/.test(r[di]) && amount != null) || (date && String(r[ai] || '').trim())) out.skipped++; const t = C.nfkc(r.join(' ')).trim(); if (t && secRe.test(t) && !/合計|小計|お支払/.test(t)) section = t.replace(/\s+/g, ' ').slice(0, 40); return; }
       const payee = (r[si] || '').trim(), holder = ui >= 0 ? C.nfkc(r[ui] || '').trim() : section;
       const key = `${cardName}|${date}|${amount}|${C.normName(payee)}`; seen[key] = (seen[key] || 0) + 1;
       out.push({ id: `${key}#${seen[key]}`, card: cardName, file: fileName || '', line: k + 1, date, payee, amount, ...(holder ? { holder } : {}) });
@@ -653,6 +675,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     recs.forEach(r => {
       if (res.dupOf.has(r.id)) return;
       if (suspect.has(r.id)) { res.whatIs.push({ kind: 'dup', receipt: r.id, of: suspect.get(r.id), q: '同じレシートが2回登録されていませんか？' }); return; }
+      // 日付か金額がないものは、払い方が決まっていても先に聞く（0円や日付なしのまま完了にしない）
+      if (!res.linkBy.has(r.id) && !r.ext.currency && (r.ext.total == null || !r.ext.date)) { res.whatIs.push({ kind: 'unreadable', receipt: r.id, q: `読み取れない所があります（${r.ext.total == null ? '金額' : ''}${r.ext.total == null && !r.ext.date ? '・' : ''}${r.ext.date ? '' : '日付'}）` }); return; }
+      if (!res.linkBy.has(r.id) && r.ext.totalGuessed) { res.whatIs.push({ kind: 'unreadable', receipt: r.id, q: '金額は推測です。合っていますか？' }); return; }
       if (res.linkBy.has(r.id) || res.method.has(r.id) || ambE.has(r.id)) return;
       const e = r.ext;
       if (e.currency && e.total == null) {
@@ -757,8 +782,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     // 二重の疑い：証拠のないカード明細と、カード明細に結ばれていないレシートが、金額ほぼ同じ・日付が近い
     const loneCard = tx.filter(t => t.src && t.src.card && !t.evidence.length && !t.transfer);
     const loneRec = tx.filter(t => t.src && t.src.ext && !/現金/.test(t.method));
+    const notSame = new Set(D.filter(d => d.type === 'notsame').map(d => d.row + '|' + d.receipt));
     loneCard.forEach(c => loneRec.forEach(r => {
-      if (r.amount != null && c.amount > 0 && Math.abs(c.amount - r.amount) <= Math.max(1, c.amount * 0.05) && r.date && Math.abs(C.days(c.date, r.date)) <= 7 && (c.amount === r.amount || C.sim(c.payeeRaw, r.payee) >= 0.3)) {
+      if (notSame.has(c.src.id + '|' + r.src.id) || c.maybeSame || r.maybeSame) return;
+      // 同じお店で日付もほぼ同じなら、金額が違っていても、読み違いかもしれないので聞く
+      if (r.amount != null && c.amount > 0 && r.date && Math.abs(C.days(c.date, r.date)) <= 3 && C.sim(c.payeeRaw, r.payee) >= 0.5 || r.amount != null && c.amount > 0 && Math.abs(c.amount - r.amount) <= Math.max(1, c.amount * 0.05) && r.date && Math.abs(C.days(c.date, r.date)) <= 7 && (c.amount === r.amount || C.sim(c.payeeRaw, r.payee) >= 0.3)) {
         c.flags.push('二重かも'); r.flags.push('二重かも'); c.maybeSame = r.id; r.maybeSame = c.id;
       }
     }));
@@ -1190,34 +1218,36 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   const log = (target, field, from, to) => S.history.push({ ts: now(), user: S.settings.user, target, field, from, to });
   const toast = m => { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2800); };
   // 保存は1つずつ順番に行う（重ねて送ると、自分の保存どうしがぶつかって、後の写真が消えるため）。画面は待たずに先に変える
+  let saveBad = '', retryT = null; const badSave = m => { saveBad = m || 'エラー'; clearTimeout(retryT); retryT = setTimeout(() => { if (saveBad && !saving) { keepDraft = true; commit(''); } }, 15000); };
   let saving = 0, saveQ = Promise.resolve(), savedIds = new Set();
   const markSaved = () => { savedIds = new Set(S.receipts.concat(S.trash.filter(t => t.kind === 'receipt').map(t => t.data)).map(r => r.id)); };
-  const saveMark = () => { const h = $('#savest'); if (h) h.textContent = saving || sending > 0 ? '保存中…' : ''; };
+  const saveMark = () => { const h = $('#savest'); if (h) h.textContent = saving || sending > 0 ? '保存中…' : saveBad ? '⚠ 未保存' : ''; };
   function commit(msg) {
     R = C.compute(S); saving++; saveMark(); render();
-    return saveQ = saveQ.then(() => saveOne(msg)).catch(e => { toast('保存できませんでした：' + e.message); });
+    return saveQ = saveQ.then(() => saveOne(msg)).catch(e => { badSave(e.message); render(); });
   }
   async function saveOne(msg) {
     let note = '';
     try {
       // うしろに次の保存が待っているときは、そちらがまとめて保存する（同じ中身を何度も送らない）
       const ids = S.receipts.map(r => r.id);
-      if (saving === 1) try { await Store.save(S); ids.forEach(i => savedIds.add(i)); }
+      if (saving === 1) try { await Store.save(S); ids.forEach(i => savedIds.add(i)); saveBad = ''; }
       catch (e) {
-        if (e.message !== 'conflict' || !e.latest) { toast('保存できませんでした：' + e.message); return; }
+        if (e.message !== 'conflict' || !e.latest) { badSave(e.message); return; }
         // 別の端末が先に保存していた：最新を読み直し、こちらで撮ったばかりのレシートは足して保存し直す（写真をなくさない）
         const mine = S, L = e.latest, have = new Set(L.receipts.concat(L.trash.filter(t => t.kind === 'receipt').map(t => t.data)).map(r => r.id));
         const add = mine.receipts.filter(r => !savedIds.has(r.id) && !have.has(r.id));
         L.receipts.push(...add); let filled = 0;
         L.receipts.forEach(r => { const m = mine.receipts.find(x => x.id === r.id); if (m && m !== r && !r.text && !r.manual && (m.text || m.manual)) { r.text = m.text; if (m.manual) { r.manual = m.manual; r.readBy = m.readBy; } filled++; } });
         S = L; setMe(); R = C.compute(S); markSaved(); add.forEach(r => savedIds.delete(r.id));
-        if (add.length || filled) { try { await Store.save(S); markSaved(); } catch (x) { toast('保存できませんでした：' + x.message); return; } }
+        if (add.length || filled) { try { await Store.save(S); markSaved(); } catch (x) { badSave(x.message); return; } }
+        saveBad = '';
         note = '別の端末で先に更新されていたので、最新を読み直しました' + (add.length ? '（撮ったレシートは残しています）' : '。今の操作をもう一度してください');
       }
     } finally { saving--; saveMark(); keepDraft = true; render(); }
     if (note || msg) document.querySelectorAll('.toast').forEach(x => x.remove()); if (note || msg) toast(note || msg); syncSoon();
   }
-  window.addEventListener('beforeunload', e => { if (saving || sending) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', e => { if (saving || sending || saveBad || failed.length) { e.preventDefault(); e.returnValue = ''; } });
   // ドライブ版：写真のファイル名と索引簿を、少し待ってからまとめて直す（失敗しても帳簿の保存には影響しない。次の保存でまた試す）
   let syncT = null, synced = new Map(); const B = window.Backup;
   function syncSoon() {
@@ -1276,11 +1306,21 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
   /* ---------- ファイルを入れる（種類は中身から自動で見分ける） ---------- */
   // カード明細のファイル名は月ごとに変わるので、見出しの形＋ファイル名（数字を除く）でカードを見分ける
+  // 中身も見る：すでに入っている行と重なる明細は、名前を変えても同じカード。同じ期間なのに重ならなければ、名前が似ていても別のカード
   const cardName = (text, file) => {
-    const h = (C.parseCSV(text).find(r => r.some(x => /利用日|ご利用/.test(C.nfkc(x)))) || []).map(x => C.nfkc(x).trim()).join('|') + '#' + C.nfkc(file || '').toLowerCase().replace(/\.[^.]+$/, '').replace(/[\d_\-\s()（）]+/g, '');
-    const sigs = S.settings.cardSigs = S.settings.cardSigs || {};
-    if (!sigs[h]) sigs[h] = 'カード' + (Object.keys(sigs).length + 1);
-    return sigs[h];
+    const rs = C.parseCSV(text), num = (C.nfkc(rs.slice(0, 6).map(r => r.join(' ')).join(' ')).match(/(?:[*xX]{2,}[\s-]*)(\d{4})/) || [])[1] || '';
+    const h = (rs.find(r => r.some(x => /利用日|ご利用/.test(C.nfkc(x)))) || []).map(x => C.nfkc(x).trim()).join('|') + '#' + C.nfkc(file || '').toLowerCase().replace(/\.[^.]+$/, '').replace(/[\d_\-\s()（）]+/g, '') + (num ? '#' + num : '');
+    const sigs = S.settings.cardSigs = S.settings.cardSigs || {}, sig = sigs[h] || (num && sigs[h.slice(0, -num.length - 1)]);
+    let mine = []; try { mine = C.readCardCsv(text, 'x', file); } catch (e) { }
+    const key = r => `${r.date}|${r.amount}|${C.normName(r.payee)}`, names = [...new Set(S.cardRows.map(r => r.card))];
+    const fit = names.map(n => { const own = S.cardRows.filter(r => r.card === n), ds = own.map(r => r.date).sort(), left = new Map(); own.forEach(r => left.set(key(r), (left.get(key(r)) || 0) + 1));
+      const within = mine.filter(r => r.date >= ds[0] && r.date <= ds[ds.length - 1]); let hit = 0; within.forEach(r => { const k = key(r); if (left.get(k) > 0) { hit++; left.set(k, left.get(k) - 1); } }); return { n, hit, in: within.length }; }).sort((a, b) => b.hit - a.hit);
+    const best = fit[0], other = Object.values(sigs);
+    if (best && best.hit && best.hit >= best.in * 0.8 && (best.hit >= 2 || best.hit === mine.length || best.n === sig)) { sigs[h] = sigs[h] || best.n; return best.n; }
+    const x = sig && fit.find(f => f.n === sig);
+    if (sig && !(x && x.in && x.hit < x.in * 0.5)) return sig;
+    let k = other.length + 1; while (names.includes('カード' + k) || other.includes('カード' + k)) k++; while (k > 1 && !names.includes('カード' + (k - 1)) && !other.includes('カード' + (k - 1))) k--;
+    sigs[sig ? h + '~' + k : h] = 'カード' + k; return 'カード' + k;
   };
   // Google の文字読み取りは大きな写真を受け付けないことがあるため、2MB より小さくする
   // 写真を小さくする：長い辺ではなく画素数（約300万画素）で決める。細長いレシートでも文字の幅がつぶれない
@@ -1342,7 +1382,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   /* 続けて撮った写真を、読んだ文字から自動でまとめる（続き → 1枚につなぐ ／ 同じ所の撮り直し → 1枚にする）。まとめる前の写真は from に残し、「分ける」で戻せる */
   const bare = r => { const { from, ...x } = r; return x; }, partsOf = r => r.from || [bare(r)], extOf = r => (R.receipts.find(x => x.id === r.id) || {}).ext || {};
   const fixedTx = id => R.tx.some(t => t.status === '確定' && (t.evidence || []).includes(id));
-  let tidying = false;
+  let tidying = false; const lost = [];
   async function tidy() {
     if (tidying || !Store.ocr) return; tidying = true;
     try {
@@ -1352,7 +1392,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
           const r = l[i]; if (reading.has(l[i - 1].id) || reading.has(r.id)) break; // 前の写真を読み終えてから
           if (r.nj) continue;
           // 「続き」と選んで撮った写真は、読めたかどうかに関係なく、ひとつ前とつなぐ
-          if (r.cont) { const b = l[i - 1]; if (fixedTx(b.id)) continue; await merge(b, r, C.judgePair({ text: b.text, ext: extOf(b), parts: b.parts }, { text: r.text, ext: extOf(r), parts: r.parts }) || { how: 'cont' }); again = true; break; }
+          if ([...pend].some(t => t > l[i - 1].uploaded_at && t < r.uploaded_at)) break; // 間の写真を送っている途中
+          if (r.cont && !r.hold && lost.some(t => failed.some(f => f.at === t) && t > l[i - 1].uploaded_at && t < r.uploaded_at)) r.hold = 1;
+          if (r.cont && r.hold) continue;
+          if (r.cont) { const b = l[i - 1]; if (fixedTx(b.id)) continue; if (!C.readable(r.text) && !b.readBy) b.check = 1; await merge(b, r, C.judgePair({ text: b.text, ext: extOf(b), parts: b.parts }, { text: r.text, ext: extOf(r), parts: r.parts }) || { how: 'cont' }); again = true; break; }
           if (!fresh.has(r.id) || !C.readable(r.text)) continue;
           let q = i - 1; while (q > 0 && !C.readable(l[q].text) && !l[q].readBy) q--; const p = l[q]; // 間に読めない写真が挟まっていたら、その前と比べる
           if (!p.text || !r.text || p.readBy || r.readBy || fixedTx(p.id) || new Date(r.uploaded_at) - new Date(p.last_at || p.uploaded_at) > 5 * 6e4) continue;
@@ -1391,6 +1434,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     } catch (e) { toast('つなげられませんでした：' + e.message); }
     finally { sending--; keepDraft = true; render(); }
   }
+  let tapT = 0, tapX = 0, tapY = 0;
   let moreFor = null, contNext = false;
   // 細長いレシートは、上から順に何回かに分けて撮り、縦につなげて1枚にする
   let camStream = null, shots = [];
@@ -1439,18 +1483,22 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   // 撮ったらまず保存し、読み取りはそのあと（読み取りが遅い・途中で閉じた・失敗した、でも写真は残る）
   const reading = new Set();
   // 撮った順番を守るための時刻（同じ時刻にならないようにする）
-  let lastAt = 0; const stamp = () => { lastAt = Math.max(Date.now(), lastAt + 1); return new Date(lastAt).toISOString(); };
+  const failed = [], pend = new Set(); let lastAt = 0; const stamp = () => { lastAt = Math.max(Date.now(), lastAt + 1); return new Date(lastAt).toISOString(); };
   async function addReceipts(files) {
-    const added = [], at = files.map(() => stamp()); sending += files.length; keepDraft = true; render(); window.scrollTo(0, 0);
+    const added = [], at = files.map(f => f.at || stamp()); at.forEach(x => pend.add(x)); sending += files.length; keepDraft = true; render(); window.scrollTo(0, 0);
     for (const [i, f] of files.entries()) {
       try {
         const d = await shrink(f), pid = await pool(() => putPhoto(d));
         const r = { id: uid('r_') + '.jpg', photo: pid, sig: photoSig(d), text: '', memo: '', category: '', uploaded_at: at[i], uploaded_by: S.settings.user, ...(f.cont ? { cont: 1 } : {}), ...(f.parts > 1 ? { parts: f.parts } : {}) };
-        S.receipts.push(r); added.push([r.id, f.urls || [d], d]); reading.add(r.id); fresh.add(r.id); if (f.done) f.done(true);
-      } catch (e) { if (f.done) f.done(false); toast('写真を保存できませんでした。もう一度撮ってください：' + e.message); }
-      sending--;
+        S.receipts.push(r); added.push([r.id, f.urls || [d], d]); reading.add(r.id); fresh.add(r.id); if (f.at) S.receipts.forEach(x => { if (x.hold) delete x.hold; }); if (f.done) f.done(true);
+      } catch (e) {
+        // 送れなかった写真のあとに撮った「続き」は、別のレシートにつながないように止めておく
+        S.receipts.forEach(x => { if (x.cont && x.uploaded_at > at[i]) x.hold = 1; }); lost.push(at[i]);
+        failed.push({ dataUrl: f.dataUrl || await shrink(f).catch(() => null), type: 'image/jpeg', cont: f.cont, at: at[i] }); if (f.done) f.done(true);
+      }
+      sending--; pend.delete(at[i]);
     }
-    if (!added.length) return render();
+    if (!added.length) { render(); return tidy(); }
     log('レシート', '写真', '', `${added.length}枚`);
     { const l = added[added.length - 1][0], c = S.receipts.find(x => x.id === sheetFor); if (!c || !fresh.has(c.id) || c.uploaded_at < S.receipts.find(x => x.id === l).uploaded_at) sheetFor = l; } justSaved = null; editRec = null; keepDraft = true;
     const done = commit('');
@@ -1468,7 +1516,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
         const have = new Set(S.cardRows.map(r => r.id)), add = rows.filter(r => !have.has(r.id));
         const iid = uid('imp'); S.cardRows.push(...add.map(r => ({ ...r, imp: iid }))); S.imports.push({ id: iid, kind: 'card', label: `${name}：${f.name}`, count: add.length, ts: now() });
         log('取り込み', 'カード明細', f.name, `${add.length}行`);
-        msgs.push(`${name}の明細 ${add.length}行${rows.length > add.length ? `（${rows.length - add.length}行は入れ済み）` : ''}${slot === 'plat' ? '（カード明細として入れました）' : ''}`);
+        msgs.push(`${name}の明細 ${add.length}行${rows.length > add.length ? `（${rows.length - add.length}行は入れ済み）` : ''}${rows.skipped ? `。⚠ ${rows.skipped}行は日付か金額が読めず、入れていません` : ''}${slot === 'plat' ? '（カード明細として入れました）' : ''}`);
       } else if (d.kind === 'online') {
         const list = C.readPlatformCsv(text, d.site, f.name);
         const have = new Set(S.platform.map(r => r.id)), add = list.filter(r => !have.has(r.id));
@@ -1485,7 +1533,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   // 写真と一緒に勘定科目を選ぶ（その場で決めておく。あとで帳簿で直せる）。よく使う科目だけを大きなボタンで出す
   const QUICK = ['会議費', '接待交際費', '消耗品費', '車両費', '旅費交通費', '仕入高'];
   const MEAL = ['会議費', '接待交際費'];
-  let recCat = null;
+  let recCat = null, restN = 30;
+  const md = d => !d ? '' : (d.slice(0, 4) === String(new Date().getFullYear()) ? '' : d.slice(0, 4) + '/') + d.slice(5).replace('-', '/'); // 今年でなければ年も出す
   let editRec = null, justSaved = null;
   function recItem(r) {
     const e = r.ext || {}, raw = S.receipts.find(x => x.id === r.id) || {}, busy = reading.has(r.id), need = !busy && (e.total == null || !e.date), open = need || editRec === r.id;
@@ -1499,9 +1548,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
         <img data-thumb="${esc(r.photo || '')}" alt="" style="width:52px;height:68px;object-fit:cover;border-radius:6px;background:var(--line);flex:none">
         <div class="m" style="flex:1">
           <div class="p">${busy ? '<b>読み取っています…</b>' : e.store ? esc(e.store) : '<span class="muted">お店：—</span>'}</div>
-          <div class="s">${e.date ? esc(e.date.slice(5).replace('-', '/')) : '日付：—'} ・ <b>${e.total != null ? yen(e.total) : '金額：—'}</b></div>
+          <div class="s">${e.date ? esc(md(e.date)) : '日付：—'} ・ <b>${e.total != null ? yen(e.total) : '金額：—'}</b></div>
           <div class="s">${r.category ? `<b>${esc(r.category)}</b>` : '何の費用：まだ'}${r.memo ? ' ・ ' + esc(r.memo) : ''}${pay ? ' ・ ' + esc(pay) : ''}</div>
-          <div class="s" style="margin-top:2px">${saving && !savedIds.has(r.id) ? '<span class="st sq">保存しています…</span>' : '<span class="st sc">✓ 保存済み</span>'}${justSaved === r.id ? ' <b style="color:var(--ok)">いま保存しました</b>' : ''} ${st}</div>
+          <div class="s" style="margin-top:2px">${!savedIds.has(r.id) ? `<span class="st sq">${saveBad && !saving ? '⚠ まだ保存できていません' : '保存しています…'}</span>` : '<span class="st sc">✓ 保存済み</span>'}${justSaved === r.id ? ' <b style="color:var(--ok)">いま保存しました</b>' : ''} ${st}</div>
         </div>
         ${open || dup || busy ? '' : `<button class="btn sm" data-recedit="${esc(r.id)}">直す</button>`}</div>`;
     const form = !open ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:${need ? 'var(--warn-bg)' : 'var(--bg)'}">
@@ -1510,6 +1559,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
         <div class="row" style="gap:6px;margin-top:6px"><select data-rc="${esc(r.id)}" style="flex:1"><option value="">何の費用（あとで帳簿でも選べます）</option>${S.settings.categories.map(c => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
           <select data-rp="${esc(r.id)}" style="flex:1">${[['', '払い方：自動'], ['card', 'カード'], ['cash', '現金'], ['emoney', '電子マネー・QR']].map(([v, l]) => `<option value="${v}" ${v === handPay(r.id) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm pri" data-rsave="${esc(r.id)}">これで保存</button>${need ? '' : `<button class="btn sm" data-recedit="">やめる</button>`}${need && !raw.text && !raw.manual ? `<button class="btn sm" data-reread="${esc(r.id)}">もう一度読み取る</button>` : ''}<span style="flex:1"></span><button class="btn sm danger" data-rectrash="${esc(r.id)}">消す</button></div></div>`;
+    const gBox = !guess(r) || busy || open || dup ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:var(--warn-bg)"><b>金額は ${yen(e.total)} で合っていますか？</b><div class="muted">${raw.check ? '続きの写真が読めませんでした。' : '「合計」がはっきり読めなかったので、推測です。'}</div><div class="row" style="margin-top:6px"><button class="btn sm pri" data-guessok="${esc(r.id)}">合っている</button><button class="btn sm" data-recedit="${esc(r.id)}">違う（直す）</button></div></div>`;
     // 上と下を別々に撮ったとき：どちらかに読めない所があれば、1枚につなげられるようにする
     const pv = !busy && prevOf(raw), pe = pv && !reading.has(pv.id) && (R.receipts.find(x => x.id === pv.id) || {}).ext, join = pe && (need || pe.total == null || !pe.date) ? `<button class="btn" data-joinprev="${esc(r.id)}" style="flex-basis:100%;margin-top:8px">ひとつ前の写真とつなげる（同じレシートの続き）</button>` : '';
     const seen = open && raw.text ? `<details style="flex-basis:100%;margin-top:6px"><summary class="muted" style="cursor:pointer;padding:6px 0">読み取った文字を見る</summary><pre style="white-space:pre-wrap;font-size:13px;margin:0">${esc(raw.text)}</pre></details>` : '';
@@ -1519,8 +1569,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
         <div class="row"><button class="btn pri" data-isdup="${esc(r.id)}|${esc(ofId)}" style="flex:1">同じ（1枚にする）</button><button class="btn" data-notdup="${esc(r.id)}" style="flex:1">違います</button></div></div>`;
     // 現金かカードか：レシートに書いていないときだけ、その場で聞く
     const payBox = dup || need || busy || !w ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:var(--warn-bg)"><b>${w.kind === 'cardmissing' ? 'カード明細に見つかりません。何で払いましたか？' : '何で払いましたか？'}</b><div class="row" style="margin-top:6px">${[['card', 'カード'], ['cash', '現金'], ['emoney', '電子マネー・QR']].map(([v, l]) => `<button class="btn sm" data-setpay="${esc(r.id)}|${v}">${l}</button>`).join('')}</div></div>`;
-    return `<div class="it" style="cursor:default;flex-wrap:wrap${justSaved === r.id ? ';outline:2px solid var(--ok)' : ''}">${head}${join}${mg}${dupBox}${payBox}${dup ? '' : form + seen}</div>`;
+    return `<div class="it" style="cursor:default;flex-wrap:wrap${justSaved === r.id ? ';outline:2px solid var(--ok)' : ''}">${head}${join}${mg}${dupBox}${gBox}${gBox ? '' : payBox}${dup ? '' : form + seen}</div>`;
   }
+  const guess = r => !!(r.ext && r.ext.totalGuessed && r.ext.total != null && !R.links.has(r.id));
   // 払い方を人が決めたもの（読み取りより優先）
   const handPay = id => { const d = S.decisions.filter(x => x.receipt === id && (x.type === 'cash' || x.type === 'method')).pop(); return !d ? '' : d.type === 'cash' ? 'cash' : d.method === '翌月明細待ち' ? 'card' : 'emoney'; };
   const setPay = (id, v) => { const was = handPay(id); if (was === v) return; S.decisions = S.decisions.filter(x => !(x.receipt === id && (x.type === 'cash' || x.type === 'method')));
@@ -1550,19 +1601,19 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     // 撮った直後：読み取った中身と、必要な質問だけ
     const lr = last && R.receipts.find(x => x.id === last.id), isDup = lr && (R.dup.has(lr.id) || R.suspect.has(lr.id));
     const sheet = !lr ? '' : `<div class="card list" style="border:2px solid ${isDup ? 'var(--warn)' : 'var(--ok)'}">
-        <div style="font-weight:700;color:${isDup ? 'var(--warn-ink)' : 'var(--ok-ink)'}">${isDup ? '確認してください' : saving && !savedIds.has(lr.id) ? '保存しています…' : '✓ 保存しました'}</div>${recItem(lr)}${Store.ocr ? `</div><div style="margin:12px 0">${camBtn}${more}</div>${isDup ? '' : '<div class="card list">'}` : ''}
+        <div style="font-weight:700;color:${isDup ? 'var(--warn-ink)' : 'var(--ok-ink)'}">${isDup ? '確認してください' : !savedIds.has(lr.id) ? saveBad && !saving ? '⚠ まだ保存できていません' : '保存しています…' : guess(lr) ? '金額を確かめてください' : '✓ 保存しました'}</div>${recItem(lr)}
         ${isDup ? '' : `<div style="margin:10px 0 6px;font-weight:700">何の費用？ <span class="muted" style="font-weight:400">（あとでもOK）</span></div>
         <div class="chips">${QUICK.map(c => `<button class="chip ${last.category === c ? 'on' : ''}" data-setcat="${esc(c)}">${esc(c)}</button>`).join('')}<select data-setcatsel style="width:auto;min-height:44px"><option value="">ほか</option>${S.settings.categories.filter(c => !QUICK.includes(c)).map(c => `<option ${last.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         ${MEAL.includes(last.category) ? `<div class="row" style="margin-top:8px"><input type="text" id="memo" value="${esc(last.memo || '')}" placeholder="誰と何人（例：〇〇様と4人）" style="flex:1"><button class="btn sm pri" data-setmemo>保存</button></div>` : ''}
         <div class="row" style="margin-top:10px"><span style="flex:1"></span>${editRec === last.id || !reading.has(last.id) && (lr.ext.total == null || !lr.ext.date) ? '' : `<button class="btn sm danger" data-rectrash="${esc(last.id)}">間違えたので消す</button>`}</div>`}
-      ${Store.ocr && isDup ? '' : '</div>'}`;
+      </div>`;
     const rest = recs.filter(r => !last || r.id !== last.id), waits = r => R.dup.has(r.id) && R.dup.get(r.id).how !== '人' || R.suspect.has(r.id);
     rest.sort((a, b) => waits(b) - waits(a)); // 聞きたいものを上に
     const tr = S.trash.map((t, i) => ({ t, i })).filter(x => x.t.kind === 'receipt');
     const wait = sending > 0 ? `<div class="card" id="sending"><b>写真を保存しています…</b><div class="muted">このまま次を撮れます。画面は閉じないでください</div></div>` : '';
-    return `${wait}${Store.ocr ? '' : more}${sheet}${Store.ocr && sheet ? '' : `<div style="margin:${last ? '12px 0' : '8px 0 12px'}">${camBtn}${Store.ocr ? more : ''}</div>`}
+    return `${wait}${Store.ocr ? '' : more}${sheet}<div style="margin:${last ? '12px 0' : '8px 0 12px'}">${camBtn}${Store.ocr ? more : ''}</div>
       <div class="row" style="justify-content:center"><label for="pick" class="muted" style="cursor:pointer;text-decoration:underline;padding:10px">写真から選ぶ</label></div>
-      ${rest.length ? `<h3>${last ? '前に送ったレシート' : '送ったレシート'}（${rest.length}枚）</h3><div class="card list">${rest.slice(0, 50).map(recItem).join('')}</div>` : ''}
+      ${rest.length ? `<h3>${last ? '前に送ったレシート' : '送ったレシート'}（${rest.length}枚）</h3><div class="card list">${rest.slice(0, restN).map(recItem).join('')}</div>${rest.length > restN ? `<button class="btn" data-restmore style="width:100%;margin-top:8px">もっと見る（あと${rest.length - restN}枚）</button>` : ''}` : ''}
       ${tr.length ? `<details id="trashbox" ${trashOpen ? 'open' : ''} style="margin-top:16px"><summary class="muted" style="padding:10px 0;cursor:pointer">ゴミ箱（${tr.length}枚）</summary><div class="card list">${tr.map(({ t, i }) => `<div class="it" style="cursor:default"><div class="m"><div class="p">${esc(t.label)}</div></div><button class="btn sm" data-restore="${i}">戻す</button></div>`).join('')}<div class="row" style="margin-top:10px"><button class="btn sm danger" data-emptytrash>${pendingEmpty ? 'もう一度押すと、完全に消えます' : 'ゴミ箱を空にする'}</button>${S.trash.length > tr.length ? '<span class="muted">取り消したファイルも一緒に消えます</span>' : ''}</div></div></details>` : ''}`;
   }
 
@@ -1606,7 +1657,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   const recBy = id => R.receipts.find(r => r.id === id) || S.receipts.find(r => r.id === id);
   const platBy = id => S.platform.find(p => p.id === id);
   // 勘定科目：候補（最大5件）を上に、その下に全部
-  const catSel = (id, cur, cands) => { const cs = (cands || []).map(c => c.cat); return `<select data-cat="${esc(id)}" style="flex:1"><option value="">勘定科目を選ぶ</option>${cs.length ? `<optgroup label="候補">${cs.map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>` : ''}<optgroup label="すべて">${S.settings.categories.filter(c => !cs.includes(c)).map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup></select>`; };
+  const picked = new Map(); // 画面で選び直した科目（OK を押すまで覚えておく）
+  const catSel = (id, cur0, cands) => { const cur = picked.has(id) ? picked.get(id) : cur0; const cs = (cands || []).map(c => c.cat); return `<select data-cat="${esc(id)}" style="flex:1"><option value="">勘定科目を選ぶ</option>${cs.length ? `<optgroup label="候補">${cs.map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>` : ''}<optgroup label="すべて">${S.settings.categories.filter(c => !cs.includes(c)).map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup></select>`; };
   // 決まりに使う言葉：お店の名前の最初のまとまり（「ENEOS ﾏﾂﾓﾄSS」→「ENEOS」）。Amazon など店名だけの決まりは作らない（注文の照合が効かなくなるため）
   const ruleWord = p => { const full = C.nfkc(p || '').trim(), w = full.split(/[\s*＊]+/)[0] || ''; if (C.siteOf(w) || /^paypay$/i.test(w)) return full; return w.length >= 2 ? w : ''; };
   // 何と結べたかを行に出す（このアプリが付け合わせた結果。freee との違いはここ）
@@ -1622,7 +1674,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
       // レシートの質問は、レシートの画面と同じ形で出す（写真を見て答えられる）
       { const x = w.receipt && /dup|unknownpay|mixed|cardmissing|unreadable/.test(w.kind) && R.receipts.find(y => y.id === w.receipt); if (x) return `<div class="card list">${recItem(x)}</div>`; }
       const i = R.whatIs.indexOf(w), r = w.row && rowBy(w.row), rc = w.receipt && recBy(w.receipt), p = w.platform && platBy(w.platform);
-      const head = r ? `${esc(r.date.slice(5))} ${esc(r.payee)} <b>${yen(r.amount)}</b>` : rc ? `レシート ${esc((rc.ext && rc.ext.date || '').slice(5))} ${esc(rc.ext && rc.ext.store || '')} <b>${rc.ext && rc.ext.total != null ? yen(rc.ext.total) : ''}</b>${rc.memo ? `<div class="muted">ひとこと：${esc(rc.memo)}</div>` : ''}` : p ? `${esc(p.platform)} ${esc(p.date.slice(5))} <b>${yen(p.total)}</b><div class="muted">${esc(p.items.join(' / '))}</div>` : '';
+      const head = r ? `${esc(r.date.slice(5))} ${esc(r.payee)} <b>${yen(r.amount)}</b>${(x => x.maybeSame ? sameBox(x) : '')(txOf(w.row))}` : rc ? `レシート ${esc((rc.ext && rc.ext.date || '').slice(5))} ${esc(rc.ext && rc.ext.store || '')} <b>${rc.ext && rc.ext.total != null ? yen(rc.ext.total) : ''}</b>${rc.memo ? `<div class="muted">ひとこと：${esc(rc.memo)}</div>` : ''}` : p ? `${esc(p.platform)} ${esc(p.date.slice(5))} <b>${yen(p.total)}</b><div class="muted">${esc(p.items.join(' / '))}</div>` : '';
       let a = '';
       if (w.kind === 'noevidence' || w.kind === 'refund') { const t = txOf(w.row), wd = w.kind === 'noevidence' && ruleWord(r.payee); a = `<div class="row" style="margin-top:8px">${catSel('q:' + w.row, t.category, t.cands)}</div>${wd ? `<label class="chip" style="margin:6px 0"><input type="checkbox" data-rule="${esc(w.row)}" value="${esc(wd)}"> 次から「${esc(wd)}」は、レシートなしでこの科目にする</label>` : ''}<div class="row"><button class="btn sm pri" data-ans="${i}|cat">これで決める</button></div>`; }
       else if (w.kind === 'ambiguous') a = `<div class="opts">${w.options.map(o => { const e = platBy(o) || recBy(o); const t = e && e.items ? `${e.platform} ${e.date.slice(5)} ${e.items.join(' / ')} ${yen(e.total)}` : e ? `レシート ${(e.ext && e.ext.store) || ''} ${e.ext && e.ext.total != null ? yen(e.ext.total) : ''}` : o; return `<button class="btn sm" data-ans="${i}|link|${esc(o)}">${esc(t)}</button>`; }).join('')}</div>`;
@@ -1646,11 +1698,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     return [...[...groups].sort((a, b) => b[1].length - a[1].length).map(g), ...singles.map(one)].join('');
   }
 
+  // カード明細と、結びついていないレシートが似ているとき：同じ支払いかを聞く（読み違いで二重に数えないため）
+  const sameBox = t => { const o = R.tx.find(x => x.id === t.maybeSame); if (!o) return ''; const v = esc(t.src.id + '|' + o.src.id); return `<div style="flex-basis:100%;padding:10px;border-radius:8px;background:var(--warn-bg)"><b>このレシートと同じ支払いですか？</b><div>${esc(md(o.date))} ${esc(o.payee)} <b>${yen(o.amount)}</b>${o.amount !== t.amount ? '（金額が違います。読み違いかもしれません）' : ''}</div><div class="row" style="margin-top:6px"><button class="btn sm pri" data-same="${v}">同じ</button><button class="btn sm" data-notsame="${v}">別の支払い</button></div></div>`; };
   function vBook() {
     if (!S.cardRows.length && !S.receipts.length) return `<h2>帳簿</h2><div class="card" style="text-align:center;padding:32px 16px"><div style="font-size:40px">📄</div><p>まだ何も入っていません。</p><p class="muted">「明細を入れる」でカード明細・購入履歴を入れるか、「レシート」で写真を送ると、ここに並びます。</p><div class="row" style="justify-content:center"><button class="btn pri" data-v="up">明細を入れる</button><button class="btn" data-v="rec">レシートを送る</button></div></div>`;
     const sus = t => t.src && R.suspect.has(t.src.id); // 同じレシートの疑い：答えるまで合計に入れない
     const all = R.tx.filter(t => inM(t) && !sus(t)), sum = a => a.reduce((x, t) => x + (t.amount || 0), 0);
     const q = R.whatIs.length, todo = all.filter(t => t.status === '確認待ち'), done = all.filter(t => t.status === '確定');
+    const okAll = t => (picked.get(t.id) || t.category) && !t.maybeSame;
     if (!tab) tab = q ? 'q' : 'todo';
     const months = [...new Set(R.tx.map(t => String(t.date || '').slice(0, 7)).filter(Boolean))].sort();
     const asked = t => t.status === 'これ何？';
@@ -1658,8 +1713,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     const hasAmt = t => t.amount != null && !!t.date, hasEv = t => (t.evidence || []).length > 0, evOk = t => hasEv(t) || (!asked(t) && !(t.flags || []).includes('証拠なし'));
     const mk = (ok, l) => `<span class="st ${ok ? 'sc' : 'sq'}">${ok ? '✓' : '―'} ${l}</span>`;
     const from = t => t.src && t.src.card ? 'カード明細の金額' : t.method === '翌月明細待ち' ? 'カード払い・レシートの金額（明細が届いたら自動で1つになります）' : t.src && t.src.ext ? `${t.method}・レシートの金額` : `${t.method || ''}`;
-    const line = (t, conf) => `<div class="it" style="cursor:default;flex-wrap:wrap;align-items:flex-start"><div class="d">${esc((t.date || '').slice(5).replace('-', '/'))}</div><div class="m"><div class="p">${esc(t.payee)}</div><div class="s" style="white-space:normal">${esc(from(t))}</div></div><div class="a">${yen(t.amount)}</div>
+    const line = (t, conf) => `<div class="it" style="cursor:default;flex-wrap:wrap;align-items:flex-start"><div class="d">${esc(md(t.date))}</div><div class="m"><div class="p">${esc(t.payee)}</div><div class="s" style="white-space:normal">${esc(from(t))}</div></div><div class="a">${yen(t.amount)}</div>
       <div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${mk(hasAmt(t), '金額')}${hasEv(t) ? mk(true, '証拠') : `<span class="st">証拠なし${evOk(t) ? 'でOK' : ''}</span>`}${mk(conf, conf ? '科目' : t.category ? '科目（候補）' : '科目')} ${hasEv(t) && t.src && t.src.card ? evBadge(t) : ''}</div>
+      ${t.maybeSame && t.src && t.src.card ? sameBox(t) : ''}
       <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;margin-top:4px">${conf ? `<span style="flex:1"><b>${esc(t.category || '')}</b>${exAt(t) ? ` <span class="st">freee へ書き出し済み</span>` : ''}</span><button class="btn sm" data-unconf="${esc(t.id)}">やり直す</button>` : `${catSel(t.id, t.category, t.cands)}<button class="btn sm pri" data-conf="${esc(t.id)}">OK</button>`}</div>
       ${!conf && t.suggestedBy ? `<div class="muted" style="flex-basis:100%;font-size:13px">候補の理由：${esc(t.suggestedBy)}</div>` : ''}</div>`;
     const tabBtn = (k, l, n) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${l} ${n}</button>`;
@@ -1668,10 +1724,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (tab === 'q') { const su = S.settings.smallUnder || 0; body = qCards() + (!S.cardRows.length ? '' : `<details class="card" id="smallbox" ${smallOpen ? 'open' : ''}><summary style="cursor:pointer">設定：少額で証拠のないもの（今は${su ? yen(su) + '未満は聞かない' : '全部聞く'}）</summary><p class="muted" style="margin:6px 0">この金額より安く、レシートも注文も見つからないものは聞かずに、${esc(S.settings.smallCategory)}を候補にして「科目を選ぶ」に入れます。</p><div class="chips">${[0, 1000, 3000, 5000].map(v => `<button class="chip ${su === v ? 'on' : ''}" data-small="${v}">${v ? yen(v) + '未満' : '全部聞く'}</button>`).join('')}</div>
         <div class="row" style="margin-top:6px"><span class="muted">名前から科目が分からないときの科目</span><select data-smallcatsel style="width:auto">${S.settings.categories.map(c => `<option ${c === S.settings.smallCategory ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         ${R.small ? (() => { const sm = R.tx.filter(t => (t.flags || []).includes('少額・証拠なし')); return `<details style="margin-top:6px"><summary class="muted">聞かなかった少額 ${sm.length}件・${yen(sm.reduce((a, t) => a + t.amount, 0))}</summary>${sm.map(t => `<div class="muted">${esc(t.date.slice(5))} ${esc(t.payee)} ${yen(t.amount)} → ${esc(t.category || '')}</div>`).join('')}</details>`; })() : ''}</details>`); }
-    if (tab === 'todo') body = todo.length ? `<div class="row" style="margin:4px 0 8px"><button class="btn sm" data-confall ${todo.some(t => t.category) ? '' : 'disabled'}>候補のまま全部 OK（${todo.filter(t => t.category).length}件）</button></div><div class="card list">${todo.map(t => line(t, false)).join('')}</div>` : '<div class="done"><b>✓</b>科目を選ぶものはありません</div>';
+    if (tab === 'todo') body = todo.length ? `<div class="row" style="margin:4px 0 8px"><button class="btn sm" data-confall ${todo.some(okAll) ? '' : 'disabled'}>候補のまま全部 OK（${todo.filter(okAll).length}件）</button></div><div class="card list">${todo.map(t => line(t, false)).join('')}</div>` : '<div class="done"><b>✓</b>科目を選ぶものはありません</div>';
     if (tab === 'done') body = done.length ? `<div class="card list">${done.map(t => line(t, true)).join('')}</div>` : '<div class="done">まだ完了したものはありません</div>';
     const meter = (l, n, how) => `<div style="display:flex;gap:10px;align-items:center;margin-top:8px"><b style="width:3em;flex:none">${l}</b><div style="flex:1"><div class="bar" style="margin:0"><i style="width:${all.length ? Math.round(n / all.length * 100) : 0}%"></i></div><div class="muted" style="font-size:13px">${how}</div></div><span style="flex:none;font-variant-numeric:tabular-nums"><b>${n}</b> / ${all.length}</span></div>`;
-    const fresh = done.filter(t => !exAt(t));
+    const fresh = done.filter(t => !exAt(t) && canExp(t)), waitCard = done.filter(t => !exAt(t) && !canExp(t)).length;
     return `<h2>帳簿</h2>
       ${months.length > 1 ? `<div class="chips">${['all', ...months].map(m => `<button class="chip ${month === m ? 'on' : ''}" data-month="${m}">${m === 'all' ? 'すべて' : esc(m.replace('-', '年')) + '月'}</button>`).join('')}</div>` : ''}
       <div class="card" id="meters"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>3つそろえば完了</b><span>${all.length}件　<b style="font-size:20px">${yen(sum(all))}</b></span></div>
@@ -1679,11 +1735,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
       <div class="tabs">${tabBtn('q', '質問', q)}${tabBtn('todo', '科目を選ぶ', todo.length)}${tabBtn('done', '完了', done.length)}</div>
       <p class="muted" style="margin:0 0 10px">${say}</p>
       ${body}
-      ${tab === 'done' ? `<div class="card" style="margin-top:16px"><b>freee に渡す</b><p class="muted">まだ渡していない ${fresh.length}件を、freee に取り込めるファイルにします。一度渡したものは次から入りません（渡し済み ${done.length - fresh.length}件）。</p><button class="btn pri" data-export ${fresh.length ? '' : 'disabled'}>${fresh.length ? `freee 用のファイルを作る（${fresh.length}件）` : '新しく渡すものはありません'}</button></div>` : ''}`;
+      ${tab === 'done' ? `<div class="card" style="margin-top:16px"><b>freee に渡す</b><p class="muted">まだ渡していない ${fresh.length}件を、freee に取り込めるファイルにします。一度渡したものは次から入りません（渡し済み ${done.length - fresh.length - waitCard}件）。${waitCard ? `<br>カード明細待ちの ${waitCard}件は、二重にならないように、明細を入れてから渡します。` : ''}</p><button class="btn pri" data-export ${fresh.length ? '' : 'disabled'}>${fresh.length ? `freee 用のファイルを作る（${fresh.length}件）` : '新しく渡すものはありません'}</button></div>` : ''}`;
   }
   let smallOpen = false, impOpen = false;
   // 書き出し済みか：カード明細が来る前にレシートの行で渡したものも、渡し済みとして扱う
   const exKeys = t => [t.id, ...(t.src && t.src.card ? (t.evidence || []).map(e => 'T:' + e) : [])].filter(k => (S.exported || {})[k]);
+  // freee に渡せるもの：金額と日付があり、カードの明細待ちではないもの（明細が届く前に渡すと、二重になるため）
+  const canExp = t => t.amount != null && !!t.date && t.method !== '翌月明細待ち' && !t.maybeSame;
   const exAt = t => exKeys(t).length > 0;
 
   async function answer(i, act, arg) {
@@ -1717,7 +1775,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (rb && rb.checked) { S.settings.rules.push({ word: wd, business: '', category: cat, noEvidence: true }); log('設定', '決まりを追加', '', `${wd}：${cat}`); }
     await commit(`${ws.length}件 記録しました`);
   }
-  const confirmTx = (t, cat) => { S.overrides[t.id] = { ...(S.overrides[t.id] || {}), category: cat, confirmed: true }; log(t.id, '確定', '', cat); };
+  const confirmTx = (t, cat) => { picked.delete(t.id); S.overrides[t.id] = { ...(S.overrides[t.id] || {}), category: cat, confirmed: true }; log(t.id, '確定', '', cat); };
 
   /* ---------- 画面の切り替え ---------- */
   /* ---------- はじめに：名前と保存先だけ決めて始める ---------- */
@@ -1794,13 +1852,16 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
       S.receipts.push({ id: x.id, photo: pid, sig: photoSig(pics[k] + (x.photo_key || x.id)), text: '', memo: x.memo || '', category: S.settings.categories.includes(x.category) ? x.category : '', uploaded_at: x.sent_at, uploaded_by: S.settings.user, manual: m, readBy: 'Claude' }); }
     R = C.compute(S); start = false; view = 'book'; tab = null; month = 'all'; await addCsvs(D.files, 'demo'); await demoFinish(); document.querySelectorAll('.toast').forEach(x => x.remove()); window.scrollTo(0, 0);
   }
+  // 保存できていないことを、直るまで上に出し続ける（15秒ごとに自動でもう一度試す）
+  const badBox = () => (saveBad ? `<div class="card" id="savebad" style="border:2px solid var(--bad,#c0392b)"><b>まだ保存できていません</b><div>画面を閉じると、いまの変更が消えます。電波のよい所で「もう一度保存」を押してください。</div><div class="muted">理由：${esc(saveBad)}</div><button class="btn pri" data-savere style="margin-top:8px">もう一度保存</button></div>` : '')
+    + (failed.length ? `<div class="card" id="photobad" style="border:2px solid var(--bad,#c0392b)"><b>写真${failed.length}枚を送れませんでした</b><div>画面を閉じずに「もう一度送る」を押してください。</div><button class="btn pri" data-photore style="margin-top:8px">もう一度送る</button></div>` : '');
   function render() {
     saveMark();
     const V = { rec: vRec, up: vUp, book: vBook, set: vSet };
     // 読み取りの終わりなどで描き直すとき、書きかけの文字は残す
     const keyOf = x => x.id ? '#' + x.id : ['rd', 'rt', 'rs'].filter(k => x.dataset[k]).map(k => `[data-${k}="${CSS.escape(x.dataset[k])}"]`)[0], act = document.activeElement;
     const draft = [...document.querySelectorAll('#main input')].filter(x => /text|number|date/.test(x.type) && x.value !== x.defaultValue && keyOf(x)).map(x => [keyOf(x), x.value]), foc = act && act.closest && act.closest('#main') && act.tagName === 'INPUT' && keyOf(act);
-    $('#nav').style.display = $('#gear').style.display = start ? 'none' : ''; $('#main').innerHTML = notice() + (start ? vStart() : V[view]());
+    $('#nav').style.display = $('#gear').style.display = start ? 'none' : ''; $('#main').innerHTML = notice() + badBox() + (start ? vStart() : V[view]());
     if (keepDraft) { draft.forEach(([k, v]) => { const x = $(k); if (x) x.value = v; }); if (foc && $(foc)) $(foc).focus(); } keepDraft = false;
     loadThumbs();
     if (view === 'rec') { if (justSaved) { const el = [...document.querySelectorAll('[data-recedit]')].find(x => x.dataset.recedit === justSaved); const it = el ? el.closest('.it') : document.querySelector('main .list .it'); if (it) it.scrollIntoView({ block: 'center' }); } }
@@ -1810,6 +1871,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   document.addEventListener('click', async e => {
     if (e.target.closest && e.target.closest('label[for=cam]')) contNext = false; // 「続き」を押して撮るのをやめた後に、次のレシートを撮ったとき
     const t = e.target.closest('button'); if (!t) return; const ds = t.dataset;
+    // すばやい2度押しで、次の項目まで進めない
+    if (['conf', 'confall', 'ans', 'isdup', 'notdup', 'rectrash', 'emptytrash', 'unconf', 'export', 'same', 'notsame'].some(k => k in ds)) { const n = Date.now(), again = n - tapT < 500 && Math.abs(e.clientX - tapX) < 40 && Math.abs(e.clientY - tapY) < 40; tapT = n; tapX = e.clientX; tapY = e.clientY; if (again || e.detail > 1) return; }
+    if ('savere' in ds) { return commit(''); }
+    if ('photore' in ds) { const f = failed.splice(0); return addReceipts(f.filter(x => x.dataUrl)); }
+    if (ds.guessok) { const r = S.receipts.find(x => x.id === ds.guessok), x = R.receipts.find(y => y.id === ds.guessok); if (!r || !x) return; r.manual = { ...(r.manual || {}), total: x.ext.total }; delete r.check; r.readBy = '人'; log(r.id, '金額を確かめた', '', x.ext.total); return commit(''); }
+    if (ds.same) { const c = ds.same.lastIndexOf('|'), row = ds.same.slice(0, c), rec = ds.same.slice(c + 1); // 明細の番号には | が入る
+      S.decisions.push({ type: 'link', row, evidence: rec, ts: now(), user: S.settings.user }); log(row, 'レシートと同じ支払い', '', rec); return commit('1つの支払いにしました（金額はカード明細）'); }
+    if (ds.notsame) { const c = ds.notsame.lastIndexOf('|'), row = ds.notsame.slice(0, c), rec = ds.notsame.slice(c + 1); S.decisions.push({ type: 'notsame', row, receipt: rec, ts: now(), user: S.settings.user }); log(row, '別の支払い', '', rec); return commit('別の支払いとして数えます'); }
     if (ds.v) { view = ds.v; justSaved = null; sheetFor = null; editRec = null; pendingEmpty = false; if (view !== 'up') justIn = false; render(); window.scrollTo(0, 0); return; }
     if ('start' in ds) return doStart(t);
     if ('reload' in ds) { t.disabled = true; loadErr = ''; return boot(); }
@@ -1825,8 +1894,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (ds.tab) { tab = ds.tab; return render(); }
     if (ds.month) { month = ds.month; return render(); }
     if (ds.tail) { const [tl, k] = ds.tail.split('|'); const st = S.settings; const comp = C.tails(st.companyCards).filter(x => x !== tl); st.tailMap = { ...(st.tailMap || {}) }; delete st.tailMap[tl]; if (k === 'biz') comp.push(tl); else st.tailMap[tl] = 'personal'; st.companyCards = comp.join(','); log('設定', 'カードの下4桁', tl, k === 'biz' ? '会社' : '個人'); return commit(k === 'biz' ? '会社のカードにしました' : '個人のカードにしました'); }
-    if (ds.ans) { const [i, act, arg] = ds.ans.split('|'); return answer(i, act, arg); }
-    if (ds.conf) { const tx = R.tx.find(x => x.id === ds.conf); const cat = (document.querySelector(`[data-cat="${CSS.escape(ds.conf)}"]`) || {}).value; if (!tx) return; if (!cat) return toast('勘定科目を選んでください'); confirmTx(tx, cat); return commit(''); }
+    if (ds.ans) { const [i, act, ...arg] = ds.ans.split('|'); return answer(i, act, arg.join('|')); }
+    if (ds.conf) { const tx = R.tx.find(x => x.id === ds.conf); const cat = (document.querySelector(`[data-cat="${CSS.escape(ds.conf)}"]`) || {}).value; if (!tx) return; if (tx.maybeSame) { const o = R.tx.find(x => x.id === tx.maybeSame); if (o) return toast('先に「同じ支払いですか？」に答えてください'); } if (!cat) return toast('勘定科目を選んでください'); confirmTx(tx, cat); return commit(''); }
     if (ds.unconf) { const ut = R.tx.find(x => x.id === ds.unconf), exk = ut ? exKeys(ut) : [], ex = exk.length > 0; if (ex && pendingUnconf !== ds.unconf) { pendingUnconf = ds.unconf; return toast('これはもう freee に書き出しています。外すなら、もう一度押してください（freee 側も直してください）'); } pendingUnconf = null; const o = S.overrides[ds.unconf] = S.overrides[ds.unconf] || { category: (ut || {}).category || '' }; if (o) { o.confirmed = false; log(ds.unconf, '確定を外す', '', ''); } if (ex) exk.forEach(k => delete S.exported[k]); return commit(ex ? 'やり直せるようにしました（freee 側も直してください）' : '確定を外しました'); }
     if ('reccont' in ds) { contNext = true; return $('#cam').click(); }
     if ('camcont' in ds) return camShot(true);
@@ -1840,7 +1909,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if ('camdone' in ds) return camDone();
     if ('install' in ds) { try { const d = await window.claude.use('desktop'); await d.install.request(); } catch (e) { toast('入れられませんでした'); } return; }
     if (ds.rsave) { const id = ds.rsave, r = S.receipts.find(x => x.id === id); if (!r) return; const q = k => document.querySelector(`[data-${k}="${CSS.escape(id)}"]`); const total = q('rt').value === '' ? null : Math.round(+q('rt').value), date = q('rd').value || null, store = q('rs').value.trim();
-      const before = JSON.stringify(r.manual || {}); { const { date: d0, total: t0, store: s0, ...keep } = r.manual || {}; if (t0 !== total) delete keep.cardPaid; r.manual = { ...keep, ...(date ? { date } : {}), ...(total != null ? { total } : {}), ...(store ? { store } : {}) }; } r.readBy = '人'; if (q('rp')) setPay(id, q('rp').value); const cat = (q('rc') || {}).value || ''; if (cat !== (r.category || '')) { log(id, 'レシートの費用', r.category || '', cat); r.category = cat; } log(id, 'レシートの読み取り', before, JSON.stringify(r.manual)); editRec = null; justSaved = id; return commit('保存しました'); }
+      const before = JSON.stringify(r.manual || {}); { const { date: d0, total: t0, store: s0, ...keep } = r.manual || {}; if (t0 !== total) delete keep.cardPaid; r.manual = { ...keep, ...(date ? { date } : {}), ...(total != null ? { total } : {}), ...(store ? { store } : {}) }; } r.readBy = '人'; delete r.check; { const o = S.overrides['T:' + id], lk = R.links.get(id), tid = lk ? null : 'T:' + id; if (tid && o && o.confirmed && before !== JSON.stringify(r.manual)) { o.confirmed = false; const was = (S.exported || {})[tid]; if (was) delete S.exported[tid]; toast(was ? 'freee に渡した後の変更です。freee 側も直してください' : '帳簿でもう一度 OK を押してください'); } } if (q('rp')) setPay(id, q('rp').value); const cat = (q('rc') || {}).value || ''; if (cat !== (r.category || '')) { log(id, 'レシートの費用', r.category || '', cat); r.category = cat; } log(id, 'レシートの読み取り', before, JSON.stringify(r.manual)); editRec = null; justSaved = id; return commit('保存しました'); }
     if (ds.notdup) { S.decisions = S.decisions.filter(x => !(x.type === 'dup' && x.receipt === ds.notdup)); S.decisions.push({ type: 'notdup', receipt: ds.notdup, ts: now(), user: S.settings.user }); log(ds.notdup, '別のレシート', '', ''); return commit('別のレシートとして数えます'); }
     if (ds.isdup) { const [a, of] = ds.isdup.split('|'); log(a, '同じレシート', '', of); if (!toTrash(a)) return; return commit('1枚にしました（重なった方はゴミ箱へ）'); }
     if (ds.rectrash) { if (!toTrash(ds.rectrash)) return; return commit('消しました（ゴミ箱から戻せます）'); }
@@ -1855,6 +1924,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
       S.trash.push({ kind: 'import', ts: now(), user: S.settings.user, label: imp.label, data: { imp, rows, pl } }); log('取り込み', 'ゴミ箱へ', imp.label, ''); return commit('取り消しました（「戻す」で戻せます）'); }
     if ('emptytrash' in ds) { if (!pendingEmpty) { pendingEmpty = true; trashOpen = true; impOpen = true; return render(); } pendingEmpty = false; trashOpen = false; const ph = S.trash.filter(x => x.kind === 'receipt' && x.data.photo).flatMap(x => [x.data.photo, ...(x.data.from || []).map(y => y.photo)]), n = S.trash.length; S.trash = []; log('ゴミ箱', '空にした', `${n}件`, ''); await commit('ゴミ箱を空にしました'); await saveQ; try { await Store.dropPhotos(ph); } catch (err) { } return; }
     if (ds.setpay) { const [id, v] = ds.setpay.split('|'); setPay(id, v); return commit(''); }
+    if ('restmore' in ds) { restN += 100; keepDraft = true; return render(); }
     if (ds.recedit !== undefined) { editRec = ds.recedit || null; justSaved = null; return render(); }
     if (ds.smallcat !== undefined) { return; }
     if (ds.small !== undefined) { smallOpen = true; const v = +ds.small; log('設定', '少額で聞かない', S.settings.smallUnder || 0, v); S.settings.smallUnder = v; return commit(v ? `${yen(v)}未満は聞かないようにしました` : '全部聞くようにしました'); }
@@ -1862,8 +1932,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (ds.setcat !== undefined) { const r = S.receipts.find(x => x.id === sheetFor); if (!r) return; const c = r.category === ds.setcat ? '' : ds.setcat; log(r.id, 'レシートの費用', r.category || '', c); r.category = c; return commit(''); }
     if ('setmemo' in ds) { const r = S.receipts.find(x => x.id === sheetFor); if (!r) return; r.memo = ($('#memo').value || '').trim(); log(r.id, 'レシートのひとこと', '', r.memo); return commit('保存しました'); }
     if (ds.reccat !== undefined) { recCat = recCat === ds.reccat ? null : ds.reccat; return render(); }
-    if ('confall' in ds) { const list = R.tx.filter(inM).filter(x => x.status === '確認待ち' && x.category); list.forEach(x => confirmTx(x, x.category)); return commit(`${list.length}件 OK にしました`); }
-    if ('export' in ds) { S.exported = S.exported || {}; const list = R.tx.filter(inM).filter(x => x.status === '確定' && !exAt(x)); list.forEach(x => { S.exported[x.id] = now(); }); const csv = C.toAccountingCSV(list, S.settings, 'freee'), fname = `freee取引_${month === 'all' ? now().slice(0, 10) : month}.csv`;
+    if ('confall' in ds) { const list = R.tx.filter(inM).filter(x => x.status === '確認待ち' && (picked.get(x.id) || x.category) && !x.maybeSame); list.forEach(x => confirmTx(x, picked.get(x.id) || x.category)); return commit(`${list.length}件 OK にしました`); }
+    if ('export' in ds) { S.exported = S.exported || {}; const list = R.tx.filter(inM).filter(x => x.status === '確定' && !exAt(x) && canExp(x)); let csv; try { csv = C.toAccountingCSV(list, S.settings, 'freee'); } catch (err) { return toast('ファイルを作れませんでした：' + err.message); } list.forEach(x => { S.exported[x.id] = now(); }); const fname = `freee取引_${month === 'all' ? now().slice(0, 10) : month}.csv`;
       const dl = window.claude && window.claude.use ? await Promise.race([window.claude.use('downloads'), new Promise(ok => setTimeout(() => ok(null), 1500))]).catch(() => null) : null;
       if (dl) { try { await dl.save({ filename: fname, data: csv }); } catch (err) { list.forEach(x => { delete S.exported[x.id]; }); return toast(err && err.code === 'declined' ? '保存をやめました' : '保存できませんでした：' + ((err && err.message) || '')); } }
       else if (window.KEEP_LOCAL && window.claude && window.claude.use) { csvBox(fname, csv); }
@@ -1871,6 +1941,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   });
   document.addEventListener('change', async e => {
     const id = e.target.id;
+    if (e.target.dataset.cat) { picked.set(e.target.dataset.cat, e.target.value); if (view === 'book' && tab === 'todo') { keepDraft = true; render(); } return; }
     if (id === 'bkfile') { const f = e.target.files[0]; if (!f) return; try { bkWait = await B.open(await f.arrayBuffer()); } catch (err) { bkWait = null; toast(err.message); } bkOpen = true; return render(); }
     if (e.target.dataset.smallcatsel !== undefined) { log('設定', '少額のときの科目', S.settings.smallCategory, e.target.value); S.settings.smallCategory = e.target.value; return commit('少額のときの科目を変えました'); }
     if (e.target.dataset.setcatsel !== undefined) { const r = S.receipts.find(x => x.id === sheetFor); if (r && e.target.value) { log(r.id, 'レシートの費用', r.category || '', e.target.value); r.category = e.target.value; return commit(''); } return; }
@@ -1885,6 +1956,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     try { if (Store.status) { st0 = await Store.status(); meKey = st0.email || 'local'; } if (st0 && !st0.ready) { S = blank(); R = C.compute(S); } else await loadAll(); }
     // ドライブが読めないときに、空の帳簿として始めない
     catch (e) { S = blank(); R = C.compute(S); if (Store.status) loadErr = e.message; }
+    // 読み取りの途中で閉じたものは、開いたときに続きから読む
+    if (Store.ocr && S.receipts.length) setTimeout(() => { const l = S.receipts.filter(r => !r.text && !r.manual && r.photo && !r.nj && Date.now() - new Date(r.uploaded_at) < 2 * 864e5 && !reading.has(r.id)).slice(-10); l.forEach(r => { fresh.add(r.id); reading.add(r.id); photoOf(r.photo).then(u => readInto(r.id, [u], async () => u)).catch(() => { reading.delete(r.id); }); }); if (l.length) { keepDraft = true; render(); } else tidy(); }, 300);
     findCam(); start = !S.demo && (!!loadErr || needName());
     view = window.matchMedia && matchMedia('(max-width: 700px)').matches ? 'rec' : S.cardRows.length ? 'book' : 'up';
     render();
