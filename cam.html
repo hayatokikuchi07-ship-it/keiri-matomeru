@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- keiri-cam 1 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:">
+<title>経理まとめるくん カメラ</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.5 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-user-select:none;user-select:none}
+#v{position:fixed;inset:0 0 132px;width:100%;height:calc(100% - 132px);object-fit:contain}
+#tip{position:fixed;top:calc(10px + env(safe-area-inset-top));left:12px;right:12px;text-align:center;text-shadow:0 1px 3px #000}
+#bar{position:fixed;left:0;right:0;bottom:0;height:132px;padding:0 18px env(safe-area-inset-bottom);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;background:#111}
+button{font:inherit;color:#fff;border:0;border-radius:12px;min-height:52px;padding:0 16px}
+#shot{width:80px;height:80px;border-radius:50%;border:5px solid #fff;background:#c8c8c8;padding:0}#shot:active{background:#fff;transform:scale(.94)}#shot:disabled{opacity:.4}
+#done{justify-self:end;background:#2f6fdb;font-weight:700}#last{width:56px;height:72px;object-fit:cover;border-radius:6px;visibility:hidden}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}#flash.on{animation:f .22s}@keyframes f{from{opacity:.8}to{opacity:0}}
+#msg{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;padding:28px;text-align:center;gap:14px}
+</style>
+</head>
+<body>
+<video id="v" autoplay playsinline muted></video><div id="tip">カメラを開いています…</div><div id="flash"></div>
+<div id="bar"><img id="last" alt=""><button id="shot" aria-label="撮る" disabled></button><button id="done">終わる</button></div>
+<div id="msg"><div id="msgt"></div><button id="close" style="background:#333">閉じる</button></div>
+<script>
+/* カメラだけのページ。撮った写真は、これを開いたアプリの画面（同じ端末の中）に直接わたすだけで、どこにも送らない・残さない */
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, app = window.opener, a = {}, stream = null, sent = 0, stored = 0, failed = 0, wait = new Map(), ending = false;
+  try { a = JSON.parse(decodeURIComponent(location.hash.slice(1))); } catch (e) { }
+  history.replaceState(null, '', location.pathname);
+  function say(t) { $('msgt').textContent = t; $('msg').style.display = 'flex'; }
+  $('close').onclick = function () { window.close(); };
+  // わたす相手は、Google の上で動いているアプリだけ
+  if (!app || !a.k || !/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(a.o || '')) return say('このページは「経理まとめるくん」のカメラです。アプリの「レシートを撮る」から開いてください。');
+  function post(m) { m.k = a.k; app.postMessage(m, a.o); }
+  function tip() { $('tip').textContent = !sent ? 'どんどん撮ってください。続きか別のレシートかは、自動で見分けます' : sent + '枚撮りました' + (stored < sent ? '（保存中 ' + stored + '/' + sent + '）' : '（保存しました）') + (failed ? ' ・ ' + failed + '枚は保存できませんでした。撮り直してください' : ''); }
+  function finish() { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); post({ t: 'end' }); window.close(); say('撮り終わりました。このページを閉じて、アプリに戻ってください。'); }
+  window.addEventListener('message', function (e) {
+    if (e.source !== app || e.origin !== a.o || !e.data || e.data.k !== a.k || !wait.has(e.data.n)) return;
+    wait.delete(e.data.n); if (e.data.ok) stored++; else { failed++; sent--; } tip(); if (ending && !wait.size) finish();
+  });
+  post({ t: 'ready' });
+  $('done').onclick = function () { if (app.closed) return say('アプリの画面が閉じられています。もう一度アプリから開いてください。'); ending = true; $('shot').disabled = true; if (!wait.size) return finish(); $('tip').textContent = '保存が終わるまで、少しお待ちください…'; };
+  window.addEventListener('beforeunload', function (e) { if (wait.size) { e.preventDefault(); e.returnValue = ''; } });
+  $('shot').onclick = function () {
+    var v = $('v'); if (!v.videoWidth || ending) return; if (app.closed) return say('アプリの画面が閉じられています。もう一度アプリから開いてください。');
+    var c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+    $('flash').className = ''; void $('flash').offsetWidth; $('flash').className = 'on'; if (navigator.vibrate) navigator.vibrate(20);
+    var u = ''; [0.9, 0.8, 0.7, 0.55].some(function (q) { u = c.toDataURL('image/jpeg', q); return u.length < 2.4e6; });
+    var n = Date.now() + '-' + Math.random().toString(36).slice(2, 7); wait.set(n, 1); sent++; $('last').src = u; $('last').style.visibility = 'visible'; tip(); post({ t: 'photo', n: n, d: u });
+  };
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }).then(function (s) { stream = s; $('v').onplaying = function () { if ($('v').videoWidth && !ending) { $('shot').disabled = false; tip(); } }; $('v').srcObject = s; })
+    .catch(function (e) { post({ t: 'nocam' }); say(e.name === 'NotAllowedError' ? 'カメラが許可されていません。ブラウザの設定で、このページのカメラを「許可」にしてから、もう一度開いてください。' : 'カメラを開けませんでした（' + e.name + '）。閉じて、アプリに戻ってください。'); });
+})();
+</script>
+</body>
+</html>
