@@ -86,7 +86,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <div hidden><input type="file" id="cam" accept="image/*" capture="environment"><input type="file" id="more" accept="image/*" capture="environment"><input type="file" id="pick" accept="image/*,.pdf" multiple></div>
 <main id="main"><p style="text-align:center;padding:40px 0" class="muted">開いています…</p></main>
 <nav id="nav"></nav>
-<script>window.BUILD = '2026-12-31 02:07';</script>
+<script>window.BUILD = '2026-12-31 02:37';</script>
 <script>
 /* クレカ・レシート集計 — 計算の中身（画面なし）
  * ブラウザでも Node でも同じコードが動く。同じ入力なら毎回同じ結果を返す。
@@ -187,7 +187,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   /* Claude が読んだ文字には、写真ごとに「[Claude] {合計や日付}」の行が付く。文字（t）と、読み取った値（m）と、だれが読んだか（by）に分ける。
      1枚のレシートを何枚かに分けて撮ったときは、日付・お店は最初に見つかったもの、合計・支払いは最後に見つかったものを使う */
   C.unmark = text => {
-    const by = [], got = [], t = String(text || '').split(/\r?\n/).filter(l => { const x = l.match(/^\[(Claude|Google)\] ?(.*)$/); if (!x) return true; by.push({ who: x[1], why: x[1] === 'Google' ? x[2] : '' }); if (x[1] === 'Claude') { try { const j = JSON.parse(x[2]); if (j && typeof j === 'object') got.push(j); } catch (e) { } } return false; }).join('\n');
+    const by = [], got = [], t = String(text || '').split(/\r?\n/).filter(l => { const x = l.match(/^\[(Claude|Google|端末)\] ?(.*)$/); if (!x) return true; by.push({ who: x[1], why: x[1] === 'Google' ? x[2] : '' }); if (x[1] === 'Claude') { try { const j = JSON.parse(x[2]); if (j && typeof j === 'object') got.push(j); } catch (e) { } } return false; }).join('\n');
     if (!got.length) return { t, m: null, by, n: 0 };
     const m = {}, str = (k, n, re) => { const v = got.map(j => typeof j[k] === 'string' ? j[k].trim() : '').find(v => v && (!re || re.test(v))); if (v) m[k] = v.slice(0, n); }, num = k => got.map(j => j[k]).filter(v => Number.isInteger(v));
     str('date', 10, /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/); str('time', 5, /^\d{1,2}:\d{2}$/); str('store', 60); str('receiptNo', 40);
@@ -243,7 +243,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   // レシートの頭（お店の電話・住所・登録番号・いらっしゃいませ・領収書の見出し）が、上の方にあるか
   const topOf = r => /TEL|電話|〒|登録番号|T\d{13}|いらっしゃいませ|毎度|領収(書|証)|レシート|\d{2,4}-\d{2,4}-\d{3,4}|(店|SS|支店|本店)$/im.test(String(r.text || '').normalize('NFKC').split(/\r?\n/).filter(x => x.trim()).slice(0, 5).join('\n'));
   // 上と下の文字をつなぐ。重なって写った行は1回だけにする
-  C.joinText = (top, bottom) => { const mk = x => String(x || '').split(/\r?\n/).filter(l => /^\[(Claude|Google)\]/.test(l)), marks = [...mk(top), ...mk(bottom)]; top = C.unmark(top).t; bottom = C.unmark(bottom).t; const A = keyLines(top), B = keyLines(bottom), dup = new Set(matchLines(A, B).filter(([j, i]) => j >= A.length * 0.4 && i <= B.length * 0.6).map(([, i]) => B[i].i)); return top + '\n' + String(bottom).split(/\r?\n/).filter((_, i) => !dup.has(i)).concat(marks).join('\n'); };
+  C.joinText = (top, bottom) => { const mk = x => String(x || '').split(/\r?\n/).filter(l => /^\[(Claude|Google|端末)\]/.test(l)), marks = [...mk(top), ...mk(bottom)]; top = C.unmark(top).t; bottom = C.unmark(bottom).t; const A = keyLines(top), B = keyLines(bottom), dup = new Set(matchLines(A, B).filter(([j, i]) => j >= A.length * 0.4 && i <= B.length * 0.6).map(([, i]) => B[i].i)); return top + '\n' + String(bottom).split(/\r?\n/).filter((_, i) => !dup.has(i)).concat(marks).join('\n'); };
   // 2つの名前に共通して続く、いちばん長い文字の数（「アオゾラ」と「アオゾラ MARKET」）
   C.common = (a, b) => { a = C.normName(a); b = C.normName(b); let best = 0; for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (i + k < a.length && a[i + k] === b[j + k]) k++; if (k > best) best = k; } return best; };
   // 読み取り（Claude や人）の結果を、文字から読んだ結果に重ねる。払い方は「支払い欄の言葉」から決める
@@ -270,6 +270,17 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     for (const c of [twice.filter(v => byTax.includes(v) || byChange.includes(v)), byTax, twice]) if (c.length) return Math.max(...c);
     const s = paid.filter(x => x.sure && !/預|釣|おつり/.test(x.l)).map(x => x.v); return s.length ? Math.max(...s) : null;
   };
+  // 写真の中の位置つきの文字を、紙と同じ並びの行にする：傾きをならし、同じ高さにある「品名」と「金額」を1行につなぐ
+  C.linesOf = items => {
+    const b = (items || []).filter(i => i && i.t && i.p && i.p.length === 4).map(i => { const p = i.p, l = [(p[0][0] + p[3][0]) / 2, (p[0][1] + p[3][1]) / 2], r = [(p[1][0] + p[2][0]) / 2, (p[1][1] + p[2][1]) / 2]; return { t: String(i.t).replace(/[\r\n]+/g, ' '), l, r, h: Math.hypot(p[3][0] - p[0][0], p[3][1] - p[0][1]), w: r[0] - l[0] }; });
+    const sl = b.filter(x => x.w > x.h * 4).map(x => (x.r[1] - x.l[1]) / x.w).sort((x, y) => x - y), k = sl.length ? sl[sl.length >> 1] : 0, rows = [];
+    b.forEach(x => { x.y = (x.l[1] + x.r[1]) / 2 - k * (x.l[0] + x.r[0]) / 2; }); b.sort((x, y) => x.y - y.y);
+    for (const x of b) {
+      const r = rows.slice(-3).filter(r => Math.abs(r.y - x.y) < Math.min(r.h, x.h) * 0.5 && r.a.every(q => x.l[0] >= q.r[0] - x.h * 0.5 || x.r[0] <= q.l[0] + x.h * 0.5)).sort((p, q) => Math.abs(p.y - x.y) - Math.abs(q.y - x.y))[0];
+      if (r) { r.a.push(x); r.y = r.a.reduce((s, q) => s + q.y, 0) / r.a.length; } else rows.push({ y: x.y, h: x.h, a: [x] });
+    }
+    return rows.map(r => r.a.sort((p, q) => p.l[0] - q.l[0]).map(q => q.t).join(' ')).join('\n');
+  };
   C.readReceipt = (text, ctx) => {
     const { t, m, n, split } = C.unmark(text), base = readText(t, ctx); if (!m) return base;
     const e = C.fromRead(base, m);
@@ -285,7 +296,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
       .replace(/¥[\d ,]*\d/g, m => m.replace(/ /g, ''))
       .replace(/(^|[^\d.,])(\d{1,3})\s*[,.、]\s*(\d{3})(?![\d])/g, '$1$2,$3')).filter(Boolean);   // 「¥ 4 4 , 000」→「¥44,000」
     const all = lines.join('\n');
-    const out = { date: null, total: null, store: null, cash: CASH_RE.test(all), card: CARD_RE.test(all), emoney: EMONEY_RE.test(all) && !CARD_RE.test(all), tnum: null, items: [], problems: [] };
+    const out = { date: null, total: null, store: null, cash: CASH_RE.test(all.replace(/(お釣り?|おつり|釣銭|釣り銭)\s*¥?\s*0(?![\d,.])/g, ' ')), card: CARD_RE.test(all), emoney: EMONEY_RE.test(all) && !CARD_RE.test(all), tnum: null, items: [], problems: [] };
     const exitL = lines.find(l => /出庫|出場/.test(l) && C.parseDate(l));   // 駐車場は出た日
     if (exitL) out.date = C.parseDate(exitL);
     else for (const l of lines) { const d = C.parseDate(l); if (d) { out.date = d; break; } }
@@ -1220,6 +1231,57 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
 </script>
 <script>
+/* レシートの文字を、この端末の中で読む（PaddleOCR。写真はどこにも送らない・鍵も料金もいらない）。
+   部品（約27MB）は最初の1回だけ取り寄せて、端末にとっておく。使えない端末・取り寄せられないときは、呼んだ側が今までどおり Google で読む */
+(function (root) {
+  const AT = 'b2b4ed2182b63eb0989707aa78f05c3998136fe0', KEEP = 'keiri-reader-1';
+  const FROM = ['https://cdn.jsdelivr.net/gh/hayatokikuchi07-ship-it/keiri-matomeru@' + AT + '/reader/', 'https://raw.githubusercontent.com/hayatokikuchi07-ship-it/keiri-matomeru/' + AT + '/reader/'];
+  const FILES = { // 名前：[大きさ, 指紋]
+    'reader.js.gz': [3454117, '00b4c6f34a02078f723c6eefd1726f70b7e130a08a83fcbd2c5242c7cd9b847a'],
+    'ort.mjs.gz': [9159, '53bab58af973c9e6bef9daf631327cd34192080662f188f7b11383147b31e862'],
+    'ort.wasm.gz': [3799557, 'ff3ceb5edf9744c42bf1467c8fe7d23c42b571ab7ada82a0dcdbad635964c3f9'],
+    'det.tar.gz': [1590154, '7a5db51b791821eb5320cdc6b5aac916e772496ba7a8e2eda19a35b02a2b3161'],
+    'rec.tar.gz': [18529700, '9e48f1a63c039aafb0195b08b8f696c71518e827f397efda7ea2cbccb7daa5e4'] };
+  const ALL = Object.values(FILES).reduce((a, x) => a + x[0], 0), got = {};
+  let worker = null, ready = null, bad = 0, n = 0, tail = Promise.resolve(), onStep = () => { }; const wait = new Map();
+  const L = { step: null, onStep: f => { onStep = f; } };
+  L.can = () => bad < 2 && !!(root.Worker && root.OffscreenCanvas && root.createImageBitmap && root.DecompressionStream && root.WebAssembly && root.crypto && root.crypto.subtle);
+  const show = s => { if (L.step !== s) { L.step = s; try { onStep(); } catch (e) { } } };
+  const late = (p, ms, why) => { let t; return Promise.race([p, new Promise((_, ng) => { t = setTimeout(() => ng(new Error(why)), ms); })]).finally(() => clearTimeout(t)); };
+  const right = async (f, buf) => buf.byteLength === FILES[f][0] && [...new Uint8Array(await root.crypto.subtle.digest('SHA-256', buf))].map(x => x.toString(16).padStart(2, '0')).join('') === FILES[f][1];
+  async function pull(f) {
+    let box = null; try { box = await root.caches.open(KEEP); const h = await box.match('https://keiri.local/' + f), b = h && await h.arrayBuffer(); if (b && await right(f, b)) { got[f] = b.byteLength; return b; } } catch (e) { }
+    let err; for (const base of FROM) { try {
+      const c = new AbortController(); let t = setTimeout(() => c.abort(), 20000); const r = await fetch(base + f, { credentials: 'omit', signal: c.signal }); if (!r.ok) throw new Error('部品を取り寄せられません（' + r.status + '）');
+      const rd = r.body.getReader(), parts = []; let len = 0;
+      for (;;) { const { done, value } = await rd.read(); clearTimeout(t); if (done) break; t = setTimeout(() => c.abort(), 20000); parts.push(value); len += value.length; got[f] = len; show('はじめての準備をしています… ' + Math.min(99, Math.floor(Object.values(got).reduce((a, x) => a + x, 0) / ALL * 100)) + '%（最初の1回だけ）'); }
+      const b = await new Blob(parts).arrayBuffer(); if (!await right(f, b)) throw new Error('部品が途中で切れました');
+      if (box) try { await box.put('https://keiri.local/' + f, new Response(b.slice(0))); } catch (e) { }
+      return b;
+    } catch (e) { err = e; got[f] = 0; } }
+    throw err;
+  }
+  const open = b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const stop = why => { if (worker) worker.terminate(); worker = null; ready = null; wait.forEach(w => w.ng(new Error(why))); wait.clear(); };
+  const ask = (m, tr) => new Promise((ok, ng) => { m.id = ++n; wait.set(m.id, { ok, ng }); worker.postMessage(m, tr || []); });
+  // 準備：部品を取り寄せて、読む係を動かしておく。何度呼んでも1回だけ
+  L.load = () => ready || (ready = (async () => {
+    const f = {}; for (const [k, name] of [['js', 'reader.js.gz'], ['mjs', 'ort.mjs.gz'], ['wasm', 'ort.wasm.gz'], ['det', 'det.tar.gz'], ['rec', 'rec.tar.gz']]) f[k] = await open(await pull(name));
+    const js = f.js; delete f.js; worker = new Worker(URL.createObjectURL(new Blob([js], { type: 'text/javascript' })));
+    worker.onmessage = e => { const w = wait.get(e.data.id); if (!w) return; wait.delete(e.data.id); e.data.err ? w.ng(new Error(e.data.err)) : w.ok(e.data); };
+    worker.onerror = e => stop('この端末では動きませんでした' + (e.message ? '：' + e.message : ''));
+    await late(ask({ t: 'init', det: 'PP-OCRv6_tiny_det', rec: 'PP-OCRv6_small_rec', files: f }, Object.values(f)), 60000, '準備に時間がかかりすぎました'); show(null);
+  })().catch(e => { bad++; show(null); stop(e.message); throw e; }));
+  // 1枚ずつ順番に読む。返すのは {t:文字, p:四隅} の一覧
+  L.read = dataUrl => { const j = tail.then(async () => {
+    if (!L.can()) throw new Error('この端末では使えません'); await L.load();
+    try { const img = await createImageBitmap(await (await fetch(dataUrl)).blob()); const r = await late(ask({ t: 'read', img }, [img]), 60000, '読み取りに時間がかかりすぎました'); bad = 0; return r.items; } catch (e) { bad++; stop(e.message); throw e; }
+  }); tail = j.catch(() => { }); return j; };
+  root.LocalRead = L;
+})(window);
+
+</script>
+<script>
 /* 経理まとめるくん（最小版）
  * 下のタブは3つ：レシート（毎日）・明細を入れる（月1回）・帳簿（月1回）
  * 画面の作りは reports/画面設計_v1.md（freee「自動で経理」・QuickBooks「For review」・Xero・Ramp をまねた）
@@ -1373,15 +1435,22 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   const jobs = new Map(), readErr = new Map(), fresh = new Set();
   // 一度に Google に頼むのは3つまで
   let busyN = 0; const waitQ = [], pool = async fn => { if (busyN >= 3) await new Promise(ok => waitQ.push(ok)); else busyN++; try { return await fn(); } finally { if (waitQ.length) waitQ.shift()(); else busyN--; } };
-  function readInto(id, urls, whole) {
+  // まずこの端末の中で読む（写真は外に出ない）。使えない・ほとんど読めないときは、Google ドライブの文字認識で読む
+  const inPhone = () => !!(window.LocalRead && LocalRead.can()) && !(st0 && st0.ai);
+  async function readText(id, url) {
+    if (inPhone() && /^data:image\//.test(url)) { try { const t = C.linesOf(await LocalRead.read(url)); if (C.readable(t) || C.readReceipt(t, {}).total != null) return t + '\n[端末]'; } catch (e) { console.warn('端末の中で読めません', e.message); } }
+    return pool(() => Store.ocr(id, url));
+  }
+  // again：前に読んだ文字を捨てて、読み直した文字に入れ替える（読めなかったときは前のまま）
+  function readInto(id, urls, whole, again) {
     reading.add(id); readErr.delete(id);
     const j = (jobs.get(id) || Promise.resolve()).then(async () => {
       const texts = []; let m = null, err = '';
-      try { if (Store.ocr) for (const u of urls) texts.push((await pool(async () => Store.ocr(id, await shrinkUrl(u)))) || ''); else m = await readByClaude(await whole()); } catch (e) { err = e.message || 'エラー'; }
+      try { if (Store.ocr) for (const u of urls) texts.push((await readText(id, await shrinkUrl(u))) || ''); else m = await readByClaude(await whole()); } catch (e) { err = e.message || 'エラー'; }
       const r = S.receipts.find(x => x.id === id), text = texts.filter(Boolean).join('\n');
       if (jobs.get(id) === j) { reading.delete(id); jobs.delete(id); } if (err) readErr.set(id, err);
       if (!r) return render();
-      if (text) r.text = r.text ? r.text + '\n' + text : text;
+      if (text && again) { if (!fixedTx(id) && r.readBy !== '人' && urls.length === texts.filter(Boolean).length) { log(id, '読み直し', r.text || '', text); r.text = text; } } else if (text) r.text = r.text ? r.text + '\n' + text : text;
       if (m && r.readBy !== '人') { r.manual = m; r.readBy = 'Claude'; }
       keepDraft = true; await commit('');
     }).then(tidy);
@@ -1501,7 +1570,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     ['cardPaid', 'pointsUsed', 'cashPaid'].forEach(k => { const v = int(j[k]); if (v != null && v > 0) out[k] = v; });
     return Object.keys(out).length ? out : null;
   };
-  const readBy = t => { const b = C.unmark(t).by, g = b.find(x => x.who === 'Google'); return g ? `Google が読みました（Claude で読めなかった理由：${g.why}）` : b.length ? 'Claude が読みました' : 'Google が読みました'; };
+  const readBy = t => { const b = C.unmark(t).by, g = b.find(x => x.who === 'Google'); if (b.length && b.every(x => x.who === '端末')) return 'この端末の中で読みました（写真は外に送っていません）'; return g ? `Google が読みました（Claude で読めなかった理由：${g.why}）` : b.length ? 'Claude が読みました' : 'Google が読みました'; };
   const AI_NOTE = 'レシートの写真は、文字を読む時だけ Claude（Anthropic 社）に送ります。帳簿とカード明細は送りません。';
   const photoSig = d => { let h = 5381; for (let i = 0; i < d.length; i++) h = ((h * 33) ^ d.charCodeAt(i)) >>> 0; return d.length + '-' + h.toString(36); };
   // 撮ったらまず保存し、読み取りはそのあと（読み取りが遅い・途中で閉じた・失敗した、でも写真は残る）
@@ -1571,7 +1640,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     const head = `<div style="display:flex;gap:10px;width:100%;align-items:flex-start">
         <img data-thumb="${esc(r.photo || '')}" alt="" style="width:52px;height:68px;object-fit:cover;border-radius:6px;background:var(--line);flex:none">
         <div class="m" style="flex:1">
-          <div class="p">${busy ? '<b>読み取っています…</b>' : e.store ? esc(e.store) : '<span class="muted">お店：—</span>'}</div>
+          <div class="p">${busy ? `<b>${esc(window.LocalRead && LocalRead.step || '読み取っています…')}</b>` : e.store ? esc(e.store) : '<span class="muted">お店：—</span>'}</div>
           <div class="s">${e.date ? esc(md(e.date)) : '日付：—'} ・ <b>${e.total != null ? yen(e.total) : '金額：—'}</b></div>
           <div class="s">${r.category ? `<b>${esc(r.category)}</b>` : '何の費用：まだ'}${r.memo ? ' ・ ' + esc(r.memo) : ''}${pay ? ' ・ ' + esc(pay) : ''}</div>
           <div class="s" style="margin-top:2px">${!savedIds.has(r.id) ? `<span class="st sq">${saveBad && !saving ? '⚠ まだ保存できていません' : '保存しています…'}</span>` : '<span class="st sc">✓ 保存済み</span>'}${justSaved === r.id ? ' <b style="color:var(--ok)">いま保存しました</b>' : ''} ${st}</div>
@@ -1582,7 +1651,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
         <div class="row" style="gap:6px"><input type="date" data-rd="${esc(r.id)}" value="${esc(e.date || '')}" style="width:9.5em"><input type="number" inputmode="numeric" data-rt="${esc(r.id)}" value="${e.total != null ? esc(e.total) : ''}" placeholder="金額" style="width:7em"><input type="text" data-rs="${esc(r.id)}" value="${esc(e.store || '')}" placeholder="お店" style="flex:1;min-width:6em"></div>
         <div class="row" style="gap:6px;margin-top:6px"><select data-rc="${esc(r.id)}" style="flex:1"><option value="">何の費用（あとで帳簿でも選べます）</option>${S.settings.categories.map(c => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
           <select data-rp="${esc(r.id)}" style="flex:1">${[['', '払い方：自動'], ['card', 'カード'], ['cash', '現金'], ['emoney', '電子マネー・QR']].map(([v, l]) => `<option value="${v}" ${v === handPay(r.id) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm pri" data-rsave="${esc(r.id)}">これで保存</button>${need ? '' : `<button class="btn sm" data-recedit="">やめる</button>`}${need && !raw.text && !raw.manual ? `<button class="btn sm" data-reread="${esc(r.id)}">もう一度読み取る</button>` : ''}<span style="flex:1"></span><button class="btn sm danger" data-rectrash="${esc(r.id)}">消す</button></div></div>`;
+        <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm pri" data-rsave="${esc(r.id)}">これで保存</button>${need ? '' : `<button class="btn sm" data-recedit="">やめる</button>`}${Store.ocr && raw.readBy !== '人' && !fixedTx(r.id) || need && !raw.text && !raw.manual ? `<button class="btn sm" data-reread="${esc(r.id)}">もう一度読み取る</button>` : ''}<span style="flex:1"></span><button class="btn sm danger" data-rectrash="${esc(r.id)}">消す</button></div></div>`;
     const gBox = !guess(r) || busy || open || dup ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:var(--warn-bg)"><b>金額は ${yen(e.total)} で合っていますか？</b><div class="muted">${raw.check ? '続きの写真が読めませんでした。' : '「合計」がはっきり読めなかったので、推測です。'}</div><div class="row" style="margin-top:6px"><button class="btn sm pri" data-guessok="${esc(r.id)}">合っている</button><button class="btn sm" data-recedit="${esc(r.id)}">違う（直す）</button></div></div>`;
     // 上と下を別々に撮ったとき：どちらかに読めない所があれば、1枚につなげられるようにする
     const pv = !busy && prevOf(raw), pe = pv && !reading.has(pv.id) && (R.receipts.find(x => x.id === pv.id) || {}).ext, join = pe && (need || pe.total == null || !pe.date) ? `<button class="btn" data-joinprev="${esc(r.id)}" style="flex-basis:100%;margin-top:8px">ひとつ前の写真とつなげる（同じレシートの続き）</button>` : '';
@@ -1926,7 +1995,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     if (ds.recmore) { moreFor = ds.recmore; return $('#more').click(); }
     if (ds.joinprev) return joinPrev(ds.joinprev);
     if (ds.split) return split(ds.split);
-    if (ds.reread) { const r = S.receipts.find(x => x.id === ds.reread); if (!r) return; try { const u = await photoOf(r.photo); const j = readInto(r.id, [u], async () => u); keepDraft = true; render(); return j; } catch (e) { return toast(e.message); } }
+    if (ds.reread) { const r = S.receipts.find(x => x.id === ds.reread); if (!r) return; try { const u = await photoOf(r.photo), us = r.from ? await Promise.all(r.from.map(x => photoOf(x.photo))) : [u]; editRec = null; const j = readInto(r.id, us, async () => u, !!(Store.ocr && r.text)); keepDraft = true; render(); return j; } catch (e) { return toast(e.message); } }
     if ('camopen' in ds) return openCam();
     if ('camshot' in ds) return camShot();
     if ('camclose' in ds) return stopCam();
@@ -1982,6 +2051,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     catch (e) { S = blank(); R = C.compute(S); if (Store.status) loadErr = e.message; }
     // 読み取りの途中で閉じたものは、開いたときに続きから読む
     if (Store.ocr && S.receipts.length) setTimeout(() => { const l = S.receipts.filter(r => !r.text && !r.manual && r.photo && !r.nj && Date.now() - new Date(r.uploaded_at) < 2 * 864e5 && !reading.has(r.id)).slice(-10); l.forEach(r => { fresh.add(r.id); reading.add(r.id); photoOf(r.photo).then(u => readInto(r.id, [u], async () => u)).catch(() => { reading.delete(r.id); }); }); if (l.length) { keepDraft = true; render(); } else tidy(); }, 300);
+    if (Store.ocr && window.LocalRead) {
+      LocalRead.onStep(() => { if (reading.size) { keepDraft = true; render(); } });
+      // スマホでは、撮る前に準備しておく。前に Google が読んだ最近のレシートは、1回だけ読み直す（人が直したもの・OK にしたものは触らない）
+      if (inPhone() && window.matchMedia && matchMedia('(max-width: 700px)').matches) setTimeout(() => LocalRead.load().then(() => {
+        const l = S.receipts.filter(r => r.text && !r.manual && !r.readBy && r.photo && !r.from && !(r.parts > 1) && !r.redo && !/^\[/m.test(r.text) && !fixedTx(r.id) && Date.now() - new Date(r.uploaded_at) < 7 * 864e5 && !reading.has(r.id)).slice(-10);
+        l.forEach(r => { r.redo = 1; reading.add(r.id); photoOf(r.photo).then(u => readInto(r.id, [u], async () => u, true)).catch(() => { reading.delete(r.id); }); }); if (l.length) { keepDraft = true; render(); }
+      }).catch(() => { }), 1500);
+    }
     findCam(); start = !S.demo && (!!loadErr || needName());
     view = window.matchMedia && matchMedia('(max-width: 700px)').matches ? 'rec' : S.cardRows.length ? 'book' : 'up';
     render();
