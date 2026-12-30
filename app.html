@@ -86,7 +86,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <div hidden><input type="file" id="cam" accept="image/*" capture="environment"><input type="file" id="more" accept="image/*" capture="environment"><input type="file" id="pick" accept="image/*,.pdf" multiple></div>
 <main id="main"><p style="text-align:center;padding:40px 0" class="muted">開いています…</p></main>
 <nav id="nav"></nav>
-<script>window.BUILD = '2026-12-31 02:03';</script>
+<script>window.BUILD = '2026-12-31 02:07';</script>
 <script>
 /* クレカ・レシート集計 — 計算の中身（画面なし）
  * ブラウザでも Node でも同じコードが動く。同じ入力なら毎回同じ結果を返す。
@@ -184,6 +184,19 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
      same = 同じ所を2回撮った ／ part = 片方がもう片方の一部（rev なら a が b の一部） ／ cont = 続き（swap なら b が上） ／ null = 別、または決められない */
   // くらべる単位：品名や住所などの行（うしろの金額は落とす）と、金額つきの「合計」などの行。金額だけの行・見出しだけの行は使わない
   const GENERIC = /計|税|対象|預|釣|つり|現金|クレジット|カード|支払|決済|点数|ポイント|印は|ありがとう/;
+  /* Claude が読んだ文字には、写真ごとに「[Claude] {合計や日付}」の行が付く。文字（t）と、読み取った値（m）と、だれが読んだか（by）に分ける。
+     1枚のレシートを何枚かに分けて撮ったときは、日付・お店は最初に見つかったもの、合計・支払いは最後に見つかったものを使う */
+  C.unmark = text => {
+    const by = [], got = [], t = String(text || '').split(/\r?\n/).filter(l => { const x = l.match(/^\[(Claude|Google)\] ?(.*)$/); if (!x) return true; by.push({ who: x[1], why: x[1] === 'Google' ? x[2] : '' }); if (x[1] === 'Claude') { try { const j = JSON.parse(x[2]); if (j && typeof j === 'object') got.push(j); } catch (e) { } } return false; }).join('\n');
+    if (!got.length) return { t, m: null, by, n: 0 };
+    const m = {}, str = (k, n, re) => { const v = got.map(j => typeof j[k] === 'string' ? j[k].trim() : '').find(v => v && (!re || re.test(v))); if (v) m[k] = v.slice(0, n); }, num = k => got.map(j => j[k]).filter(v => Number.isInteger(v));
+    str('date', 10, /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/); str('time', 5, /^\d{1,2}:\d{2}$/); str('store', 60); str('receiptNo', 40);
+    const w = got.map(j => typeof j.payWords === 'string' ? j.payWords : '').filter(Boolean).join(' '); if (w) m.payWords = w.slice(0, 120);
+    ['cardPaid', 'pointsUsed', 'cashPaid'].forEach(k => { const v = num(k).filter(v => v > 0).pop(); if (v) m[k] = v; });
+    const ts = num('total'); if (ts.length) m.total = ts[ts.length - 1];
+    return { t, m, by, n: got.length, split: new Set(ts).size > 1 };
+  };
+  const plain = r => ({ ...r, text: C.unmark(r.text).t });
   const keyLines = t => String(t || '').split(/\r?\n/).map((raw, i) => {
     let k = C.fixDigits(C.nfkc(raw)).toLowerCase(); const g = GENERIC.test(k);
     if (g) { if (!/\d{2,}/.test(k)) k = ''; } else { let q; do { q = k; k = k.replace(/(^|[^\d.:\/\-])[¥\\@]?\s*\d[\d,]*\s*([x×]\s*\d+)?\s*[※*円軽★]*\s*$/, '$1').trim(); } while (k !== q && k); if (!/[ぁ-んァ-ヶ一-龠a-z]{2}|\d[:\/\-]\d/.test(k)) k = ''; }
@@ -196,8 +209,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   const SLIP = /売上票|利用票|カード控|お客様控|承認番号|会員番号|端末番号|伝票番号|処理通番|加盟店|KID/, slip = r => (String(r.text || '').normalize('NFKC').match(new RegExp(SLIP.source, 'g')) || []).length >= 2 || /売上票|利用票|利用控|CARD\s*CREDIT|CREDIT\s*CARD|SALES\s*SLIP/i.test(String(r.text || '').normalize('NFKC'));
   // 伝票・券・引受などの番号。同じ種類の番号が違えば、金額も時刻も同じでも別のレシート
   const serials = r => { const m = new Map(); for (const x of C.fixDigits(String(r.text || '').normalize('NFKC')).matchAll(/(登録番号|会員番号|端末番号|車室番号|承認番号|店No|レジ\s*No|券番|引受番号|伝票(?:番号|No)?|番号|No|#)\s*[.:]?\s*([A-Z]?\d[\d-]{2,})/gi)) { const k = x[1].replace(/\s/g, '').toLowerCase(); if (!/登録|会員|端末|車室|承認|店|レジ/.test(k) && !m.has(k)) m.set(k, x[2].replace(/\D/g, '')); } return m; };
-  C.readable = t => keyLines(t).length >= 2;
+  C.readable = t => keyLines(C.unmark(t).t).length >= 2;
   C.judgePair = (a, b) => {
+    a = plain(a); b = plain(b);
     const A = keyLines(a.text), B = keyLines(b.text); if (A.length < 2 || B.length < 2) return null;
     const tot = r => r.ext.total != null && !r.ext.totalGuessed ? r.ext.total : null, ta = tot(a), tb = tot(b), da = a.ext.date, db = b.ext.date, ha = timeOf(a), hb = timeOf(b);
     const ca = !!da && ta != null, cb = !!db && tb != null, gap = ha && hb ? Math.abs(minutes(ha) - minutes(hb)) : null;
@@ -229,7 +243,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   // レシートの頭（お店の電話・住所・登録番号・いらっしゃいませ・領収書の見出し）が、上の方にあるか
   const topOf = r => /TEL|電話|〒|登録番号|T\d{13}|いらっしゃいませ|毎度|領収(書|証)|レシート|\d{2,4}-\d{2,4}-\d{3,4}|(店|SS|支店|本店)$/im.test(String(r.text || '').normalize('NFKC').split(/\r?\n/).filter(x => x.trim()).slice(0, 5).join('\n'));
   // 上と下の文字をつなぐ。重なって写った行は1回だけにする
-  C.joinText = (top, bottom) => { const A = keyLines(top), B = keyLines(bottom), dup = new Set(matchLines(A, B).filter(([j, i]) => j >= A.length * 0.4 && i <= B.length * 0.6).map(([, i]) => B[i].i)); return top + '\n' + String(bottom).split(/\r?\n/).filter((_, i) => !dup.has(i)).join('\n'); };
+  C.joinText = (top, bottom) => { const mk = x => String(x || '').split(/\r?\n/).filter(l => /^\[(Claude|Google)\]/.test(l)), marks = [...mk(top), ...mk(bottom)]; top = C.unmark(top).t; bottom = C.unmark(bottom).t; const A = keyLines(top), B = keyLines(bottom), dup = new Set(matchLines(A, B).filter(([j, i]) => j >= A.length * 0.4 && i <= B.length * 0.6).map(([, i]) => B[i].i)); return top + '\n' + String(bottom).split(/\r?\n/).filter((_, i) => !dup.has(i)).concat(marks).join('\n'); };
   // 2つの名前に共通して続く、いちばん長い文字の数（「アオゾラ」と「アオゾラ MARKET」）
   C.common = (a, b) => { a = C.normName(a); b = C.normName(b); let best = 0; for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (i + k < a.length && a[i + k] === b[j + k]) k++; if (k > best) best = k; } return best; };
   // 読み取り（Claude や人）の結果を、文字から読んだ結果に重ねる。払い方は「支払い欄の言葉」から決める
@@ -257,6 +271,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     const s = paid.filter(x => x.sure && !/預|釣|おつり/.test(x.l)).map(x => x.v); return s.length ? Math.max(...s) : null;
   };
   C.readReceipt = (text, ctx) => {
+    const { t, m, n, split } = C.unmark(text), base = readText(t, ctx); if (!m) return base;
+    const e = C.fromRead(base, m);
+    if (m.total == null) { if (n >= ((ctx && ctx.parts) || 1)) e.total = null; } // Claude が「合計は写っていない」と読んだ → 別の数字を合計にしない
+    // 読んだ合計が、読んだ文字の中に見当たらない・小さすぎる・写真どうしで違う → 人に確かめる
+    else e.totalGuessed = !!((ctx && ctx.check) || split || Math.abs(m.total) < 50 || !C.nfkc(t).replace(/(\d)[,.、 ]+(?=\d{3}(?!\d))/g, '$1').match(new RegExp('(^|\\D)' + Math.abs(m.total) + '(?!\\d)', 'm')));
+    return e;
+  };
+  const readText = (text, ctx) => {
     const lines = String(text || '').split(/\r?\n/).map(l => C.fixDigits(C.nfkc(l)).trim()
       .replace(/(?<=[^\x00-\x7F])[ \t]+(?=[^\x00-\x7F])/g, '')   // 「合 計」→「合計」
       .replace(/-\s*¥\s*/g, '-¥').replace(/¥\s*-/g, '-¥')
@@ -1298,7 +1320,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     const n = (S.settings.names || {})[meKey], where = Store.sync ? 'あなたの Google ドライブ' : /Claude/.test(Store.name) ? 'Claude の中（あなただけが見られます）' : /閉じると/.test(Store.name) ? '保存できていません（閉じると消えます）' : 'この端末の中だけ';
     return `<h2>設定</h2>
       ${n ? `<div class="card"><b>使う人</b><div class="row" style="margin-top:6px;align-items:center"><span style="flex:1">${esc(n)}</span><button class="btn sm" data-myname>変える</button></div></div>` : ''}
-      <div class="card"><b>データの保存先</b><div class="row" style="margin-top:6px;align-items:center"><span style="flex:1">${where}</span>${Store.folder ? '<button class="btn sm" data-bkfolder>フォルダを開く</button>' : ''}</div></div>
+      <div class="card"><b>データの保存先</b><div class="row" style="margin-top:6px;align-items:center"><span style="flex:1">${where}</span>${Store.folder ? '<button class="btn sm" data-bkfolder>フォルダを開く</button>' : ''}</div>${st0 && st0.ai ? `<p class="muted" style="margin:8px 0 0">${AI_NOTE}</p>` : ''}</div>
       ${vBackup()}
       ${installState === 'available' ? '<button class="btn sm" data-install>PC にアプリとして入れる</button>' : ''}
       ${window.BUILD ? `<p class="muted" style="text-align:center">画面の版：${esc(window.BUILD)}</p>` : ''}`;
@@ -1479,6 +1501,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     ['cardPaid', 'pointsUsed', 'cashPaid'].forEach(k => { const v = int(j[k]); if (v != null && v > 0) out[k] = v; });
     return Object.keys(out).length ? out : null;
   };
+  const readBy = t => { const b = C.unmark(t).by, g = b.find(x => x.who === 'Google'); return g ? `Google が読みました（Claude で読めなかった理由：${g.why}）` : b.length ? 'Claude が読みました' : 'Google が読みました'; };
+  const AI_NOTE = 'レシートの写真は、文字を読む時だけ Claude（Anthropic 社）に送ります。帳簿とカード明細は送りません。';
   const photoSig = d => { let h = 5381; for (let i = 0; i < d.length; i++) h = ((h * 33) ^ d.charCodeAt(i)) >>> 0; return d.length + '-' + h.toString(36); };
   // 撮ったらまず保存し、読み取りはそのあと（読み取りが遅い・途中で閉じた・失敗した、でも写真は残る）
   const reading = new Set();
@@ -1562,7 +1586,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     const gBox = !guess(r) || busy || open || dup ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:var(--warn-bg)"><b>金額は ${yen(e.total)} で合っていますか？</b><div class="muted">${raw.check ? '続きの写真が読めませんでした。' : '「合計」がはっきり読めなかったので、推測です。'}</div><div class="row" style="margin-top:6px"><button class="btn sm pri" data-guessok="${esc(r.id)}">合っている</button><button class="btn sm" data-recedit="${esc(r.id)}">違う（直す）</button></div></div>`;
     // 上と下を別々に撮ったとき：どちらかに読めない所があれば、1枚につなげられるようにする
     const pv = !busy && prevOf(raw), pe = pv && !reading.has(pv.id) && (R.receipts.find(x => x.id === pv.id) || {}).ext, join = pe && (need || pe.total == null || !pe.date) ? `<button class="btn" data-joinprev="${esc(r.id)}" style="flex-basis:100%;margin-top:8px">ひとつ前の写真とつなげる（同じレシートの続き）</button>` : '';
-    const seen = open && raw.text ? `<details style="flex-basis:100%;margin-top:6px"><summary class="muted" style="cursor:pointer;padding:6px 0">読み取った文字を見る</summary><pre style="white-space:pre-wrap;font-size:13px;margin:0">${esc(raw.text)}</pre></details>` : '';
+    const seen = open && raw.text ? `<details style="flex-basis:100%;margin-top:6px"><summary class="muted" style="cursor:pointer;padding:6px 0">読み取った文字を見る</summary><pre style="white-space:pre-wrap;font-size:13px;margin:0">${esc(C.unmark(raw.text).t)}</pre><p class="muted" data-readby style="margin:4px 0 0">${esc(readBy(raw.text))}</p></details>` : '';
     const pic = x => `<div style="flex:1;text-align:center"><img data-thumb="${esc(x.photo || '')}" alt="" style="width:100%;max-width:130px;height:150px;object-fit:cover;border-radius:6px;background:var(--line)"><div class="muted">${esc(x.ext.store || 'お店：—')}<br>${esc((x.ext.date || '').slice(5).replace('-', '/'))} ${esc(x.ext.time || '')} ${x.ext.total != null ? yen(x.ext.total) : ''}</div></div>`;
     const dupBox = !dup ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:12px;border-radius:8px;background:var(--warn-bg)"><b>前に送ったレシートと同じではありませんか？</b><div class="muted">${esc(R.dupWhy.get(r.id) || '')}</div>
         <div class="row" style="margin:8px 0;align-items:flex-start;flex-wrap:nowrap">${pic(of)}${pic(r)}</div>
@@ -1793,7 +1817,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
       : `<p style="margin:8px 0 0">${Store.status ? '<b>Google ドライブ</b>（設定済み）' : 'この端末の中 <span class="muted">（お試し版のため）</span>'}</p>`;
     return `${cur ? '' : `<div style="display:flex;align-items:center;gap:6px;margin:4px 0 8px"><img width="112" height="112" style="flex:none" alt="経理まとめるくん" src="${$('#kun').src}"><div class="card" style="margin:0;padding:10px 14px"><b>経理まとめるくんです！</b><br>レシートと明細は、ぼくがまとめます。</div></div>`}<h2>${cur ? '名前と保存先' : 'はじめに'}</h2>
       <div class="card"><b>${num(1)}あなたの名前</b><input type="text" id="myname" value="${esc(cur)}" placeholder="例：山田" maxlength="30" autocomplete="name" aria-label="あなたの名前" style="width:100%;margin-top:8px"></div>
-      <div class="card"><b>${num(2)}データの保存先</b>${where}</div>
+      <div class="card"><b>${num(2)}データの保存先</b>${where}${st0 && st0.ai ? `<p class="muted" data-ainote style="margin:8px 0 0">${AI_NOTE}</p>` : ''}</div>
       <button class="btn pri big" data-start>${cur ? 'これでよい' : 'はじめる'}</button>
       ${window.KEEP_LOCAL && !cur ? '<p style="text-align:center;margin-top:14px"><button class="btn sm" data-demo>使っている様子を見る（架空のデータ）</button></p>' : ''}`;
   }
