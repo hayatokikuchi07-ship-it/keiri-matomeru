@@ -1,0 +1,1769 @@
+<!-- keiri-app api=1 -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>経理まとめるくん</title>
+<meta name="claude:search" content="小さな会社向けの経理アプリ（最小版）。カード明細・ネットの購入履歴・レシート写真を入れると、プログラムが金額を確定し、証拠と突き合わせ、項目の候補を出す。分からないものだけ「確認」に出し、確定したものを freee の取り込み形式で書き出す。">
+<style>
+:root{--warn-ink:#8a5a00;--acc-ink:#2456b0;--ok-ink:#246b45;--bg:#f6f5f1;--card:#fff;--ink:#1f1e1b;--sub:#6b6860;--line:#e4e1d8;--acc:#2f6fdb;--acc-bg:#e8f0fd;--warn:#c98a00;--warn-bg:#fff6dd;--ok:#2e8b57;--ok-bg:#e6f4ec;--bad:#c0392b;--r:12px}
+@media (prefers-color-scheme:dark){:root{--warn-ink:#f0b429;--acc-ink:#8fb6f8;--ok-ink:#5fc08a;--bg:#161614;--card:#22211e;--ink:#eeece6;--sub:#a29f96;--line:#38362f;--acc:#6fa0f5;--acc-bg:#1e2a40;--warn:#f0b429;--warn-bg:#3a2f12;--ok:#5fc08a;--ok-bg:#16301f}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.7 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif;background:var(--bg);color:var(--ink);padding-bottom:96px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 16px 8px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header select{max-width:34%;font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);padding:6px 8px;min-height:40px}
+main{max-width:760px;margin:0 auto;padding:16px}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:6}
+nav button{flex:1;border:0;background:none;color:var(--sub);font:inherit;font-size:13px;line-height:1.3;padding:4px 0;min-height:52px;display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}
+nav button b{font-size:20px;line-height:1}
+nav button.on{color:var(--acc-ink);font-weight:600}
+nav .badge{position:absolute;top:2px;left:calc(50% + 8px);background:var(--warn-ink);color:#fff;border-radius:9px;font-size:12px;padding:0 6px;font-weight:700}
+h2{font-size:20px;margin:4px 0 12px}
+h3{font-size:17px;margin:20px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;cursor:pointer}
+.tile .n{font-size:28px;font-variant-numeric:tabular-nums;font-weight:700;line-height:1.2}
+.tile .l{color:var(--sub);font-size:14px}
+.tile.warn{background:var(--warn-bg);border-color:var(--warn)}
+.tile.ok .n{color:var(--ok-ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;cursor:pointer;min-height:44px}
+.btn.pri{min-height:48px;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.big{width:100%;font-size:17px;padding:16px;min-height:60px}
+.btn.sm{min-height:44px;padding:6px 12px;font-size:15px}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn:disabled{opacity:.4}
+.row{display:flex;gap:8px;row-gap:8px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--sub);font-size:14px}
+.tabs{display:flex;gap:4px;overflow-x:auto;margin:0 -16px 14px;padding:0 16px;border-bottom:1px solid var(--line);scrollbar-width:none}
+.tabs button{flex:none;border:0;background:none;font:inherit;font-size:16px;color:var(--sub);padding:10px 12px;min-height:48px;border-bottom:3px solid transparent;margin-bottom:-1px;cursor:pointer;white-space:nowrap}
+.tabs button.on{color:var(--ink);font-weight:700;border-bottom-color:var(--acc)}
+.tabs .cnt{display:inline-block;background:var(--warn-ink);color:#fff;border-radius:9px;font-size:13px;padding:0 7px;margin-left:2px;font-weight:700}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:99px;padding:6px 14px;min-height:44px;font:inherit;font-size:15px;color:var(--ink);cursor:pointer}
+.chip.on{background:var(--acc-bg);border-color:var(--acc);color:var(--acc-ink);font-weight:600}
+label.chip{display:inline-flex;align-items:center;gap:4px}
+.list .it{display:flex;gap:10px;align-items:center;padding:12px 4px;min-height:56px;border-bottom:1px solid var(--line);cursor:pointer}
+.list .it:last-child{border-bottom:0}
+.it .d{color:var(--sub);font-size:14px;width:58px;flex:none}
+.it .m{flex:1;min-width:0}
+.it .m .p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .m .s{color:var(--sub);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .a{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.st{font-size:13px;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.st.sq{background:var(--warn-bg);color:var(--warn-ink)}.st.sw{background:var(--acc-bg);color:var(--acc-ink)}.st.sc{background:var(--ok-bg);color:var(--ok-ink)}
+.flag{display:inline-block;font-size:13px;padding:1px 6px;margin:2px 2px 0 0;border-radius:8px;background:#fde68a;color:#78350f}
+input[type=text],input[type=number],input[type=date],select,textarea{font:inherit;width:100%;border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;font-size:16px;background:var(--card);color:var(--ink)}
+textarea{min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:16px}
+label.f{display:block;margin-bottom:10px}
+label.f span{display:block;font-size:14px;color:var(--sub);margin-bottom:3px}
+.q{font-size:18px;line-height:1.5;font-weight:600;margin-bottom:10px}
+.ev{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:15px;white-space:pre-wrap;max-height:260px;overflow:auto;margin:8px 0}
+.opts{display:grid;gap:8px;margin-top:12px}
+.opts .btn{justify-content:flex-start;text-align:left}
+.photo{max-width:100%;max-height:320px;border-radius:8px;display:block;margin:8px 0}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 28px}
+.sheet .top{display:flex;align-items:center;margin-bottom:8px}.sheet .top h2{flex:1;margin:0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+.recon{margin:8px 0}.recon td,.recon th{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:top}.recon .r{text-align:right;white-space:nowrap}.recon .warnrow td:first-child{color:var(--warn-ink);font-weight:600}.recon details summary{cursor:pointer;color:var(--acc-ink)}
+td,th{padding:10px 4px;border-bottom:1px solid var(--line);text-align:left}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:20;font-size:16px;max-width:90%}
+.hist{font-size:14px;color:var(--sub)}
+.hist div{padding:3px 0;border-bottom:1px dashed var(--line)}
+.done{text-align:center;padding:40px 10px}
+.done b{font-size:40px;display:block}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 2px}.bar i{display:block;height:100%;background:var(--ok)}
+.btn:active,.chip:active,nav button:active,label.btn:active{transform:scale(.97);filter:brightness(.9)}
+</style>
+</head>
+<body>
+<header><img id="kun" width="36" height="36" alt="" style="flex:none" src="data:image/webp;base64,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"><h1>経理まとめるくん</h1><span id="savest" class="muted" role="status"></span><button class="btn sm" id="gear" data-v="set">設定</button></header>
+<!-- 写真の受け口は画面の外に置く（撮っている間に画面が書き換わっても、撮った写真が届くように） -->
+<div hidden><input type="file" id="cam" accept="image/*" capture="environment"><input type="file" id="more" accept="image/*" capture="environment"><input type="file" id="pick" accept="image/*,.pdf" multiple></div>
+<main id="main"><p style="text-align:center;padding:40px 0" class="muted">開いています…</p></main>
+<nav id="nav"></nav>
+<script>
+/* クレカ・レシート集計 — 計算の中身（画面なし）
+ * ブラウザでも Node でも同じコードが動く。同じ入力なら毎回同じ結果を返す。
+ * AI はここに入らない（AI の役目は写真→文字まで。文字→項目はこのプログラム）。
+ */
+(function (root) {
+  'use strict';
+  const C = {};
+
+  /* ---------- 文字のそろえ ---------- */
+  const SMALL = 'ァィゥェォッャュョヮ', BIG = 'アイウエオツヤユヨワ';
+  C.nfkc = s => String(s == null ? '' : s).normalize('NFKC');
+  C.normName = s => {
+    let t = C.nfkc(s).toLowerCase();
+    t = t.replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+    t = t.replace(/[ァィゥェォッャュョヮ]/g, c => BIG[SMALL.indexOf(c)]);
+    t = t.replace(/株式会社|有限会社|合同会社|\(株\)|\(有\)|カブシキガイシヤ|カ\)/g, '');
+    t = t.replace(/[\s・\-ー_.*,、。'"()（）\[\]【】「」&\/#:;!?|]/g, '');
+    return t;
+  };
+  const bigrams = s => { const a = []; for (let i = 0; i < s.length - 1; i++) a.push(s.slice(i, i + 2)); return a; };
+  C.sim = (a, b) => {
+    a = C.normName(a); b = C.normName(b);
+    if (!a || !b) return 0;
+    if (a.length >= 3 && b.includes(a) || b.length >= 3 && a.includes(b)) return 1;
+    const A = bigrams(a), B = bigrams(b);
+    if (!A.length || !B.length) return a === b ? 1 : 0;
+    const m = new Map(); A.forEach(x => m.set(x, (m.get(x) || 0) + 1));
+    let hit = 0; B.forEach(x => { const n = m.get(x); if (n) { hit++; m.set(x, n - 1); } });
+    return 2 * hit / (A.length + B.length);
+  };
+
+  /* ---------- 日付 ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const mk = (y, m, d) => (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 2000 && y < 2100) ? `${y}-${pad(m)}-${pad(d)}` : null;
+  C.parseDate = s => {
+    s = C.fixOcr(C.nfkc(s));
+    let m;
+    if ((m = s.match(/(20\d{2})\s*[年\/\-.]\s*(\d{1,2})\s*[月\/\-.]\s*(\d{1,2})/))) return mk(+m[1], +m[2], +m[3]);
+    if ((m = s.match(/(?:令和|R)\s*(\d{1,2})\s*[年.\/\-]\s*(\d{1,2})\s*[月.\/\-]\s*(\d{1,2})/i))) return mk(2018 + +m[1], +m[2], +m[3]);
+    const EN = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    if ((m = s.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2}),?\s+(20\d{2})/i))) return mk(+m[3], EN[m[1].toLowerCase()], +m[2]);
+    if ((m = s.match(/(?:^|[^\d])(\d{2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?!\d)/))) return mk(2000 + +m[1], +m[2], +m[3]);
+    return null;
+  };
+  C.addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  C.days = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+
+  /* ---------- OCR のよくある誤読をなおす（数字のとなりだけ） ---------- */
+  C.fixOcr = s => String(s)
+    .replace(/(^|[^A-Za-z])[Yy](?=\s*\d)/g, '$1¥')
+    .replace(/\\(?=\s*\d)/g, '¥')
+    .replace(/(?<=\d[,.]?)[Oo]|[Oo](?=[,.]?\d)/g, '0')
+    .replace(/(?<=\d[,.]?)[Oo]/g, '0')   // 「9,8OO」の2つ目の O
+    .replace(/(?<=[\d,¥\/\-.])[lI|]|[lI|](?=\d)/g, '1');
+
+  C.num = s => { const m = C.fixOcr(C.nfkc(s)).replace(/\d+\s*点/g, '').replace(/-\s*¥\s*/g, '-').replace(/¥\s*/g, '').match(/-?\d[\d,]*/g); return m ? m.map(x => +x.replace(/,/g, '')) : []; };
+
+  /* ---------- レシート文字 → 項目 ---------- */
+  const TOTAL_KEYS = ['合計金額', 'お買上計', 'お買上げ計', 'お買い上げ計', '領収金額', 'お支払金額', 'お支払い金額', '合計', 'ご利用額', 'ご利用金額', '駐車料金', '金額'];
+  const SKIP_TOTAL = /小計|対象|内税|外税|消費税|税率|点数|内訳|税額|割引|値引|お預|お釣|釣銭/;
+  const CASH_RE = /お預り|お預かり|預り金|お釣り|お釣|おつり|釣銭|釣り銭|現金/;
+  const CARD_RE = /クレジット|VISA|MASTER|JCB|AMEX|DINERS|CREDIT|承認番号|QUICPay|(カード|ｶｰﾄﾞ)\s*(支払|払い|決済|売上|ご利用)/i;
+  // 電子マネー・QR決済の印（チャージ済みのお金で払ったもの）。QUICPay・iD はカードの後払いなので含めない
+  const EMONEY_RE = /Suica|PASMO|ICOCA|交通系\s*IC|PayPay|楽天\s*Edy|楽天ペイ|WAON|nanaco|d払い|au\s*PAY|メルペイ|電子マネー/i;
+  const NOT_STORE = /領収|レシート|receipt|いらっしゃいませ|ありがとう|ご来店|^\s*[TＴ]\s?\d|電話|TEL|〒|^\d|^¥|様$|^上記|但し/i;
+
+  // ctx.uploaded_at：年が書かれていないレシート（「12月30日」だけ）の年を、撮った日から決めるのに使う
+  // 同じレシートか：日付と金額で見る。お店の名前は読み取りのたびに少し変わるので、違っていても「聞く」（決めつけない）
+  //  sure = 同じ写真、または時刻・番号まで同じ → 数えない（戻せる）／ それ以外 → 人に聞く（答えるまで数えない）
+  C.sameReceipt = (a, b) => {
+    if (a.sig && a.sig === b.sig) return { sure: true, why: '同じ写真です' };
+    // 時刻は、読み取りの結果になければ文字から拾う
+    const tm = r => r.ext.time || ((r.text || '').normalize('NFKC').match(/(?:^|[^\d:])((?:[01]?\d|2[0-3]):[0-5]\d)(?!\d)/) || [])[1] || null;
+    const x = { ...a.ext, time: tm(a) }, y = { ...b.ext, time: tm(b) }, ta = (a.text || '').slice(0, 400), tb = (b.text || '').slice(0, 400);
+    const alike = ta && tb && C.sim(ta, tb) >= 0.9 ? { sure: false, why: '書いてある文字がほとんど同じです' } : null;
+    if (x.total == null || x.total !== y.total) return alike;
+    const known = x.store && y.store, near = !known || C.sim(x.store, y.store) >= 0.5 || C.common(x.store, y.store) >= 3;
+    const same = k => x[k] && y[k] && x[k] === y[k], diff = k => x[k] && y[k] && x[k] !== y[k];
+    if (x.date && x.date === y.date) {
+      if (near && (same('time') || same('receiptNo')) && !diff('time') && !diff('receiptNo')) return { sure: true, why: '日付・時刻・金額が同じです' };
+      if (diff('time') || diff('receiptNo')) return near ? { sure: false, why: '日付と金額が同じです（時刻か番号は違います）' } : null;
+      // お店の名前が全く違えば別の買い物。ただし時刻まで同じなら、名前の読み違いかもしれないので聞く
+      return near ? { sure: false, why: '日付と金額が同じです' } : same('time') ? { sure: false, why: '日付・時刻・金額が同じです（お店の名前は違います）' } : alike;
+    }
+    // 日付が読めなかった・読み違えたとき
+    if (known && near && (!x.date || !y.date)) return { sure: false, why: 'お店と金額が同じです（日付が読めていません）' };
+    if (near && (same('receiptNo') || (known && same('time')))) return { sure: false, why: 'お店・金額・時刻か番号が同じです（日付は違います）' };
+    return alike;
+  };
+  // 2つの名前に共通して続く、いちばん長い文字の数（「アオゾラ」と「アオゾラ MARKET」）
+  C.common = (a, b) => { a = C.normName(a); b = C.normName(b); let best = 0; for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (i + k < a.length && a[i + k] === b[j + k]) k++; if (k > best) best = k; } return best; };
+  // 読み取り（Claude や人）の結果を、文字から読んだ結果に重ねる。払い方は「支払い欄の言葉」から決める
+  C.fromRead = (base, m) => {
+    const e = { ...base, ...m, problems: [] }, w = m.payWords || '';
+    if (w) { e.card = CARD_RE.test(w) || /\biD\b|クレカ|ｸﾚｼﾞｯﾄ/.test(w) || (/タッチ/.test(w) && !EMONEY_RE.test(w)); e.emoney = EMONEY_RE.test(w) && !e.card; e.cash = CASH_RE.test(w); }
+    if (m.cardPaid != null) { e.card = true; }
+    if (m.cashPaid != null) { e.cash = true; }
+    // カード明細に出る額：カードで払った額。書いていなければ「合計 − ポイント・現金」
+    const cardAmt = m.cardPaid != null ? m.cardPaid : e.card && e.total != null && (m.pointsUsed || m.cashPaid) ? e.total - (m.pointsUsed || 0) - (m.cashPaid || 0) : null;
+    if (cardAmt != null && cardAmt !== e.total && cardAmt > 0) e.cardAmount = cardAmt;
+    // 現金とカードの両方の印でも、金額で分けられているなら聞かない（併用）
+    if (e.cash && e.card && m.cashPaid != null && e.cardAmount != null) e.splitOk = true;
+    return e;
+  };
+  C.readReceipt = (text, ctx) => {
+    const lines = String(text || '').split(/\r?\n/).map(l => C.nfkc(l).trim()
+      .replace(/(?<=[^\x00-\x7F])[ \t]+(?=[^\x00-\x7F])/g, '')   // 「合 計」→「合計」
+      .replace(/-\s*¥\s*/g, '-¥').replace(/¥\s*-/g, '-¥')
+      .replace(/¥[\d ,]*\d/g, m => m.replace(/ /g, ''))).filter(Boolean);   // 「¥ 4 4 , 000」→「¥44,000」
+    const all = lines.join('\n');
+    const out = { date: null, total: null, store: null, cash: CASH_RE.test(all), card: CARD_RE.test(all), emoney: EMONEY_RE.test(all) && !CARD_RE.test(all), tnum: null, items: [], problems: [] };
+    const exitL = lines.find(l => /出庫|出場/.test(l) && C.parseDate(l));   // 駐車場は出た日
+    if (exitL) out.date = C.parseDate(exitL);
+    else for (const l of lines) { const d = C.parseDate(l); if (d) { out.date = d; break; } }
+    if (!out.date && ctx && ctx.uploaded_at) {
+      const md = all.match(/(?:^|[^\d])(\d{1,2})\s*月\s*(\d{1,2})\s*日/), up = String(ctx.uploaded_at).slice(0, 10);
+      if (md) { let y = +up.slice(0, 4), d = mk(y, +md[1], +md[2]); if (d && d > up) d = mk(y - 1, +md[1], +md[2]); if (d) { out.date = d; out.yearFromUpload = true; } }
+    }
+    // 外貨（$ や USD だけで円の金額がない）：円の金額はカード明細で決まる
+    if (!/¥|円/.test(all) && /\$\s*\d|USD/.test(all)) { out.currency = 'USD'; const f = all.match(/(?:Total|Amount paid|合計)[^\d$]*\$?\s*([\d,]+\.?\d*)/i); if (f) out.foreignTotal = +f[1].replace(/,/g, ''); }
+    for (const key of TOTAL_KEYS) {
+      for (let i = 0; i < lines.length && out.total == null; i++) {
+        const l = lines[i];
+        if (!l.includes(key) || SKIP_TOTAL.test(l.replace(key, ''))) continue;
+        if (key === '金額' && /[小税]/.test(l)) continue;
+        let after = l.slice(l.indexOf(key) + key.length);
+        let n = C.num(after);
+        if (!n.length && lines[i + 1]) n = C.num(lines[i + 1]);
+        if (n.length) out.total = n[n.length - 1];
+      }
+      if (out.total != null) break;
+    }
+    // 「合計」の言葉がないレシート（「お会計 2名様 ¥9,800」「灯油 96L ¥12,096」）：¥の付いた金額のうち一番大きいもの（人が確かめる印を付ける）
+    if (out.total == null && !/領収/.test(all)) { const ys = lines.filter(l => /¥\s*[\d,]+/.test(l) && !/内消費税|内税|消費税|税\s*¥|お預|釣/.test(l)).map(l => C.num(l.slice(l.indexOf('¥'))).shift()).filter(v => v != null && v > 0); if (ys.length) { out.total = Math.max(...ys); out.totalGuessed = true; } }
+    // 手書きの領収書など「合計」の言葉がないもの：¥で始まる行の金額
+    if (out.total == null && /領収/.test(all)) { const l = lines.find(x => /^¥\s*[\d,]+/.test(x)); if (l) out.total = C.num(l)[0]; }
+    // カードで払った分の金額（現金と併用のとき合計と違う）
+    const cl = lines.find(l => CARD_RE.test(l) && C.num(l).length); if (cl) { const v = C.num(cl).pop(); if (v !== out.total) out.cardAmount = v; }
+    const t = all.replace(/\s/g, '').match(/T\d{13}/); if (t) out.tnum = t[0];
+    out.store = lines.find(l => !NOT_STORE.test(l) && !C.parseDate(l) && /[ぁ-んァ-ヶ一-龠A-Za-z]{2}/.test(l) && !/[¥]\s*\d|\d{3,}/.test(l)) || null;
+    out.items = lines.filter(l => !/レジ|責|No\.|単価|@|^\s*¥|x\s*\d+点|TEL|電話|〒|\d{2,4}-\d{2,4}-\d{3,4}|T\d{13}|登録番号/i.test(l) && /[¥]\s*[\d,]+|[\d,]{3,}\s*$/.test(l) && !SKIP_TOTAL.test(l) && !TOTAL_KEYS.some(k => l.includes(k)) && !C.parseDate(l)).slice(0, 6)
+      .map(l => l.replace(/[¥]?\s*[\d,]+\s*円?\s*$/, '').trim()).filter(x => x && !/^\d/.test(x));
+    out.taxLines = C.readTaxLines(lines, out.total, /非課税/.test(all));
+    if (!out.date) out.problems.push('日付が読めない');
+    if (out.total == null) out.problems.push(out.currency ? '外貨のため円の金額がない' : '合計が読めない');
+    return out;
+  };
+
+  /* ---------- 税率ごとの金額（レシートの「8%対象」「10%対象」の行） ---------- */
+  // 返す形：[{rate:'10%'|'8%'|'非課税', amount:税込金額, tax:消費税額|null}]。読めなければ null。
+  C.readTaxLines = (lines, total, hasExempt) => {
+    const found = [];
+    lines.forEach(l => {
+      const m = l.match(/(10|8)\s*%\s*(?:対象|課税|タイプ|税率対象)/); if (!m) return;
+      const rest = l.slice(l.indexOf(m[0]) + m[0].length);
+      const nums = C.num(rest); if (!nums.length) return;
+      const tm = rest.match(/(?:内消費税|消費税|税)[^\d-]*([\d,]+)/);
+      found.push({ rate: m[1] + '%', amount: nums[0], tax: tm ? +tm[1].replace(/,/g, '') : null });
+    });
+    // 「消費税(10%) ¥398」のように税率が1つだけ書かれた外税のレシート
+    if (!found.length && total != null) {
+      const ts = lines.map(l => l.match(/消費税\s*[(（]?\s*(10|8)\s*%/)).filter(Boolean);
+      if (ts.length === 1) return [{ rate: ts[0][1] + '%', amount: total, tax: null }];
+    }
+    if (!found.length || total == null) return null;
+    let sum = found.reduce((a, x) => a + x.amount, 0);
+    // 外税（税抜の金額が書かれている）なら、税を足して税込にそろえる
+    const sumIn = found.reduce((a, x) => a + x.amount + (x.tax || 0), 0);
+    if (sum !== total && sumIn <= total && found.every(x => x.tax != null)) { found.forEach(x => { x.amount += x.tax; }); sum = sumIn; }
+    if (sum === total) return found;
+    if (sum < total && hasExempt) return found.concat({ rate: '非課税', amount: total - sum, tax: 0 });
+    // 一部の税率の行しか読めなかった：残りは「不明（仮）」として人に見せる
+    if (sum < total) return found.concat({ rate: '不明', amount: total - sum, tax: null, guessed: true });
+    return null;
+  };
+
+  /* ---------- CSV ---------- */
+  C.decode = buf => {
+    const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(u8).replace(/^\uFEFF/, ''); }
+    catch (e) { return new TextDecoder('shift_jis').decode(u8); }
+  };
+  C.parseCSV = text => {
+    const rows = []; let row = [], f = '', q = false;
+    text = String(text).replace(/^\uFEFF/, '');
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true;
+      else if (c === ',') { row.push(f); f = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+      else f += c;
+    }
+    if (f !== '' || row.length) { row.push(f); rows.push(row); }
+    return rows.filter(r => r.some(x => String(x).trim() !== ''));
+  };
+  const findCol = (h, res) => { for (const re of res) { const i = h.findIndex(x => re.test(C.nfkc(x))); if (i >= 0) return i; } return -1; };
+
+  // カード明細：列名を見て自動で「日付・お店・金額」を探す（カード会社ごとに形が違うため）
+  // 見出しのない明細（三井住友カードなど：1行目が名前とカード番号、2行目から「日付, お店, 金額, …」）
+  const bareDate = v => /^\s*20\d{2}[\/\-.年]\d{1,2}[\/\-.月]\d{1,2}日?\s*$/.test(C.nfkc(v || ''));
+  const bareRow = r => r.length >= 3 && bareDate(r[0]) && String(r[1] || '').trim() && !/^[\d,.\s]+$/.test(C.nfkc(r[1])) && /^[¥\\]?\s*-?[\d,]+$/.test(C.nfkc(r[2] || '').trim());
+  C.headlessCard = text => { const rs = C.parseCSV(text).filter(r => r.some(x => String(x).trim())), n = rs.filter(bareRow).length; return n >= 1 && n >= rs.length * 0.5 && !rs.slice(0, 10).some(r => r.some(x => /利用日|注文日|日付|購入日|年月日/.test(C.nfkc(x)))); };
+  // 日付が数字だけ（20261105・261105）の明細もある
+  const cardDate = v => { const t = C.nfkc(v || '').trim(), m = t.match(/^(20\d{2}|\d{2})(\d{2})(\d{2})$/); return m ? mk(m[1].length === 4 ? +m[1] : 2000 + +m[1], +m[2], +m[3]) : C.parseDate(t); };
+  C.readCardCsv = (text, cardName, fileName) => {
+    const rows = C.parseCSV(text), DATE = /利用日|利用年月日|日付|取引日|購入日/;
+    if (C.headlessCard(text)) rows.unshift(['利用日', '利用店名', '利用金額']);
+    let hi = rows.findIndex(r => findCol(r, [DATE]) >= 0 && findCol(r, [/金額|利用額/]) >= 0);
+    if (hi < 0) throw new Error('カード明細の見出し行（日付・金額）が見つかりません');
+    const h = rows[hi];
+    const di = findCol(h, [/^ご?利用日$/, DATE]);
+    const si = findCol(h, [/利用店|利用先|利用場所|利用箇所|店名|加盟店/, /摘要|内容/]);
+    const ai = findCol(h, [/^ご?利用金額/, /利用金額|ご利用金額|利用額/, /^金額/, /金額/]);
+    // 1枚の明細に何枚かのカード（使う人ごと）が入っている場合：「利用者」の列か、途中の「〇〇様 ****1234」のような区切りの行で見分ける
+    const ui = findCol(h, [/利用者|ご利用者|使用者|カード会員|会員名|カード名義/]);
+    let section = '';
+    const secRe = /\*{2,}\d{4}|様|本人|家族|使用者|利用者/;
+    rows.slice(0, hi).forEach(r => { const t = C.nfkc(r.join(' ')).trim(); if (secRe.test(t) && !/合計|小計|お支払/.test(t)) section = t.replace(/\s+/g, ' ').slice(0, 40); });
+    const out = [], seen = {};
+    rows.slice(hi + 1).forEach((r, k) => {
+      const date = cardDate(r[di]); const amount = C.num(r[ai] || '')[0];
+      if (!date || amount == null || isNaN(amount)) { const t = C.nfkc(r.join(' ')).trim(); if (t && secRe.test(t) && !/合計|小計|お支払/.test(t)) section = t.replace(/\s+/g, ' ').slice(0, 40); return; }
+      const payee = (r[si] || '').trim(), holder = ui >= 0 ? C.nfkc(r[ui] || '').trim() : section;
+      const key = `${cardName}|${date}|${amount}|${C.normName(payee)}`; seen[key] = (seen[key] || 0) + 1;
+      out.push({ id: `${key}#${seen[key]}`, card: cardName, file: fileName || '', line: k + 1, date, payee, amount, ...(holder ? { holder } : {}) });
+    });
+    return out;
+  };
+
+  // プラットフォーム明細（Amazon 注文履歴など）：注文ごとにまとめる
+  // ネットの注文履歴（Amazon・楽天・Yahoo など）。形はサイトや書き出し方でばらばらなので、列名から探す。
+  // 商品ごとの金額があれば商品ごとに持つ（カードは商品ごと・発送ごとに別の日に請求されることがあるため）
+  // Amazon 公式の「データのリクエスト」で届くファイル（Retail.OrderHistory）：見出しが英語、1行が1商品、時刻は世界標準時
+  const enHead = h => { const t = h.map(x => C.nfkc(x).replace(/^\uFEFF/, '').trim().toLowerCase()); return t.includes('order id') && t.includes('order date') && t.includes('product name'); };
+  const jstDate = v => { const m = String(v || '').match(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/), d = m && Date.parse(m[0]); return d ? new Date(d + 9 * 36e5).toISOString().slice(0, 10) : C.parseDate(v || ''); };
+  const readAmazonEn = (text, platform, fileName) => {
+    const all = C.parseCSV(text), h = all[0].map(x => C.nfkc(x).replace(/^\uFEFF/, '').trim().toLowerCase()), col = (...n) => n.map(x => h.indexOf(x)).find(i => i >= 0);
+    const g = (r, i) => i == null ? '' : C.nfkc(r[i] || '').trim(), n = v => { const t = String(v).replace(/[^\d.\-]/g, ''); return t === '' || isNaN(+t) ? null : Math.round(+t); };
+    const c = { id: col('order id'), date: col('order date'), name: col('product name'), owed: col('total owed', 'total amount'), unit: col('unit price'), tax: col('unit price tax'), q: col('quantity', 'original quantity'), pay: col('payment instrument type', 'payment method type'), st: col('order status'), site: col('website'), cur: col('currency') };
+    const map = new Map();
+    all.slice(1).forEach(r => {
+      const ref = g(r, c.id), date = jstDate(String(r[c.date] || '').trim()); if (!ref || !date) return;
+      if (c.cur != null && g(r, c.cur) && g(r, c.cur).toUpperCase() !== 'JPY') return;
+      const raw = g(r, c.pay), tail = C.cardTail(raw), pay = /^not (available|applicable)$/i.test(raw) ? '' : !tail && /gift|point|balance/i.test(raw) ? 'ギフト残高' : raw;
+      if (!map.has(ref)) map.set(ref, { id: `${platform}|${ref}`, platform, ref, file: fileName || '', date, total: 0, pay, store: '', items: [], lines: [], shipping: 0, points: 0 });
+      const o = map.get(ref), qty = n(g(r, c.q)) || 1, cancelled = /cancel/i.test(g(r, c.st));
+      // Total Owed はその商品の支払額（税・送料・値引きを含む）。なければ単価＋税
+      let amt = n(g(r, c.owed)); if (amt == null) amt = ((n(g(r, c.unit)) || 0) + (n(g(r, c.tax)) || 0)) * qty;
+      const name = g(r, c.name); if (!o.pay && pay) o.pay = pay;
+      if (name) o.items.push(name); o.lines.push({ name: name || '商品', amount: amt, qty, cancelled }); if (!cancelled) o.total += amt;
+    });
+    return [...map.values()];
+  };
+  C.readPlatformCsv = (text, platform, fileName) => {
+    if (enHead(C.parseCSV(text)[0] || [])) return readAmazonEn(text, platform, fileName);
+    // 列に分けてから文字をそろえる（全角の「，」を先にそろえると、列の区切りと間違える）
+    const all = C.parseCSV(text).map(r => r.map(x => C.nfkc(x)));
+    // 表の上にタイトルの行があるファイル：「注文日」などの列名がある行を見出しにする
+    let hi = all.findIndex((r, i) => i < 8 && r.some(x => /注文日|購入日|請求日|取引日|日付/.test(C.nfkc(x))));
+    if (hi < 0) hi = 0;
+    const h = all[hi], rows = all.slice(hi + 1);
+    const di = findCol(h, [/注文日|購入日|請求日|日付|取引日/]);
+    const oi = findCol(h, [/注文番号|注文ID|受注番号|取引ID|請求書番号|^ID$/]);
+    const ni = findCol(h, [/商品名|品名|商品|内容|キャンペーン/]);
+    const qi = findCol(h, [/数量|個数/]);
+    const ui = findCol(h, [/単価|商品価格|価格\(税込\)|^価格/]);
+    const si = findCol(h, [/商品小計|商品の小計|小計|商品金額|明細金額/]);
+    const ti = findCol(h, [/注文合計|お支払い?金額|支払金額|合計金額|^合計|請求額|注文金額|^金額/]);
+    const shi = findCol(h, [/配送料|送料/]);
+    // 値引きの列は複数あることがある（ポイント・ギフトカード・クーポン）：全部足す
+    const ptis = h.map((x, i) => /ポイント|ギフト|クーポン|割引/.test(C.nfkc(x)) && !/獲得|付与/.test(C.nfkc(x)) ? i : -1).filter(i => i >= 0);
+    const sti0 = findCol(h, [/ストア|ショップ|店舗|出品者|販売者/]);
+    const pi = findCol(h, [/支払い?方法|決済方法/]);
+    const sti = findCol(h, [/^状態|ステータス|キャンセル/]);
+    const map = new Map();
+    const n1 = v => { const x = C.num(v || ''); return x.length ? x[0] : null; };
+    rows.forEach((r, k) => {
+      if (!r.some(x => String(x).trim())) return;
+      const date = C.parseDate(r[di] || '');
+      // 注文番号がない履歴（Yahoo など）：同じ日・同じお店の行を1つの注文にまとめる
+      const ref = (oi >= 0 ? String(r[oi]).trim() : '') || (sti0 >= 0 && date ? `${date}-${String(r[sti0]).trim()}` : `${platform}-${k + 1}`);
+      if (!date && !map.has(ref)) return;
+      if (!map.has(ref)) map.set(ref, { id: `${platform}|${ref}`, platform, ref, file: fileName || '', date, total: null, pay: pi >= 0 ? r[pi] : '', store: sti0 >= 0 ? String(r[sti0] || '').trim() : '', items: [], lines: [], shipping: 0, points: 0, _pts: {} });
+      const o = map.get(ref);
+      // 金額の列が1つだけのファイル（Yahoo の「金額」など）は、行ごとの金額。注文の合計は行を足して出す
+      const lineOnly = si < 0 && ui < 0 && ni >= 0;
+      const tot = ti >= 0 && !lineOnly ? n1(r[ti]) : null; if (tot != null && (o.total == null || tot > o.total)) o.total = tot;
+      if (shi >= 0) { const v = n1(r[shi]); if (v) o.shipping = Math.max(o.shipping, v); }
+      ptis.forEach(i => { const v = n1(r[i]); if (v) o._pts[i] = Math.max(o._pts[i] || 0, Math.abs(v)); });
+      if (sti0 >= 0 && r[sti0] && !o.store) o.store = String(r[sti0]).trim();
+      if (pi >= 0 && r[pi] && !o.pay) o.pay = r[pi];
+      let name = ni >= 0 ? String(r[ni] || '').trim() : '';
+      if (/^[(（]\d+点[)）]$/.test(name)) name = '';   // 楽天の「（2点）」の行は注文のまとめ行
+      if (name) o.items.push(name);
+      const q = qi >= 0 ? (n1(r[qi]) || 1) : 1;
+      let amt = si >= 0 ? n1(r[si]) : lineOnly && ti >= 0 ? n1(r[ti]) : null;
+      if (amt == null && ui >= 0) { const u = n1(r[ui]); if (u != null) amt = u * q; }
+      const cancelled = sti >= 0 && /^キャンセル|キャンセル済|^取消|未発送|発送前/.test(String(r[sti] || '').trim());
+      if (name && amt != null) o.lines.push({ name, amount: amt, qty: q, cancelled });
+    });
+    return [...map.values()].map(o => {
+      o.points = Object.values(o._pts).reduce((a, v) => a + v, 0); delete o._pts;
+      const sum = o.lines.filter(l => !l.cancelled).reduce((a, l) => a + l.amount, 0);
+      if (o.total == null) o.total = o.lines.length ? sum + o.shipping - o.points : null;
+      // 一部キャンセルのとき、合計の欄にキャンセルした商品の分が残っていることがある：残った商品で計算し直す
+      if (o.lines.some(l => l.cancelled) && o.lines.some(l => !l.cancelled) && o.total > sum + o.shipping - o.points) o.total = sum + o.shipping - o.points;
+      // 合計が商品＋送料より少なく、ポイントの列がないとき：差をポイント・ギフト券の利用とみなす
+      if (o.lines.length && !o.points && o.total != null && sum + o.shipping > o.total) o.points = sum + o.shipping - o.total;
+      return o;
+    }).filter(o => o.date && o.total != null);
+  };
+
+  /* ---------- 既定の設定（全部、画面から変えられる） ---------- */
+  C.defaultSettings = () => ({
+    usePay: false,              // 払う（請求書・給与・税金）の画面を出すか
+    businesses: ['事業A', '事業B'],
+    // 区分＝勘定科目の名前。会計ソフトの科目名に合わせて書き換える
+    categories: ['仕入高', '消耗品費', '車両費', '荷造運賃', '広告宣伝費', '通信費', '支払手数料', '旅費交通費', '会議費', '接待交際費', '修繕費', '水道光熱費', '新聞図書費', '諸会費', '福利厚生費', '雑費'],
+    // 勘定科目の候補を出すための言葉（お店や商品の名前に含まれていたら、その科目を候補に出す）。決めるのは人。使う会社に合わせて足し引きする
+    catHints: [
+      ['etc|高速|ネクスコ|nexco|首都高', '旅費交通費'], ['パーク|駐車|タクシー|jr|鉄道|バス|航空|全日空|日本航空', '旅費交通費'],
+      ['eneos|エネオス|出光|コスモ|シェル|ガソリン|軽油|オイル|タイヤ', '車両費'],
+      ['ドコモ|docomo|ntt|kddi|ソフトバンク|楽天モバイル|電話|携帯|google|workspace|microsoft|インターネット|サーバー|ドメイン', '通信費'],
+      ['ヤマト|佐川|郵便|ゆうパック|ゆうパケット|送料|運輸', '荷造運賃'],
+      ['イザカヤ|居酒屋|焼肉|ヤキニク|レストラン|寿司|すし|食堂|ショクドウ|海鮮|カイセン|ガスト|そば|蕎麦|ラーメン|料理', '会議費|接待交際費'],
+      ['ドトール|スターバックス|スタバ|コーヒー|カフェ|喫茶', '会議費'],
+      ['ケーキ|菓子|手土産|ギフト|花', '接待交際費'],
+      ['コメリ|カインズ|ホームセンター|アスクル|モノタロウ|文具|コピー用紙|用紙|電池|手袋|軍手|ロープ|カラビナ|ヘッドランプ|モンベル|工具|ドリル|ライト|ポット|鍋', '消耗品費'],
+      ['セブン|ローソン|ファミリーマート|ファミマ', '消耗品費|会議費'],
+      ['灯油|電気|ガス料金|水道|プロパン', '水道光熱費'],
+      ['kindle|書籍|図書|新聞|雑誌', '新聞図書費'],
+      ['prime|プライム|年会費|会費', '諸会費|支払手数料'],
+      ['修理|修繕|メンテ', '修繕費'], ['広告|meta|facebook|google広告|チラシ', '広告宣伝費'], ['手数料|振込', '支払手数料']
+    ],
+    defaultRate: '10%',        // レシートに税率の行がないときに仮に置く税率（人が直せる）
+    checkInvoiceNo: true,      // 証拠にインボイスの登録番号（T＋13桁）が見つからない行に印を付ける
+    payAccount: { card: '未払金', cash: '現金', emoney: '電子マネー' },
+    // チャージ（Suica・PayPay などへの入金）は経費ではなくお金の移動。使ったときに経費にする（freee の「口座振替」と同じ考え方）
+    transferAccount: '電子マネー',
+    allocRestAccount: '事業主貸', // 按分で事業以外になる分の科目（法人なら別の科目に変える）
+    exportFormat: 'mf',        // 会計ソフトの取り込み形式：mf / freee / list（一覧）
+    staleDays: 40,             // カード明細がこの日数より古いと知らせる
+    cards: [],                 // {name, business}
+    rules: [],                 // {word, business, category, memo(内容), rate, noEvidence, transfer}
+    alloc: [],                 // {category, from:'MM-DD', to:'MM-DD', share:% , label}
+    tolDays: 5, platformTolDays: 10,
+    users: ['本人', 'ディレクター'], user: '本人'
+  });
+
+  /* ---------- 突き合わせ本体 ---------- */
+  // state.decisions は人が答えた内容。毎回、自動の判断より先に当てる。
+  C.compute = state => {
+    const S = state.settings, D = state.decisions || [];
+    // 使わないカード（設定：例 別に管理している店のカードなど。混ぜないため混ぜない）は帳簿に入れない
+    const skipH = new Set(S.skipHolders || []), skipC = new Set(S.skipCards || []);
+    const rows = (state.cardRows || []).filter(r => !(r.holder && skipH.has(r.holder)) && !skipC.has(r.card));
+    const skipped = (state.cardRows || []).length - rows.length;
+    const recs = (state.receipts || []).filter(r => !r.mergedInto).map(r => ({ ...r, ext: r.manual ? C.fromRead(C.readReceipt(r.text, r), r.manual) : C.readReceipt(r.text, r) }));
+    const payOv = new Map((state.decisions || []).filter(d => d.type === 'platpay').map(d => [d.platform, d.pay]));
+    const plats0 = (state.platform || []).map(p => payOv.has(p.id) ? { ...p, pay: payOv.get(p.id) } : p);
+    // 会社のカードの下4桁（設定）で、履歴の注文を「会社のカード」と「ほかのカード（個人）」に分ける。
+    // 下4桁が書いていない注文は会社の方に残す。分け間違いは人が直せる（decisions: platbiz）
+    const tails = C.tails(S.companyCards), bizOv = new Map(D.filter(d => d.type === 'platbiz').map(d => [d.platform, d.biz]));
+    // tailMap（設定）：下4桁 → カードの名前 または 'personal'。下4桁ごとに一度だけ決めればよい
+    const tmap = S.tailMap || {}, configured = tails.length || Object.keys(tmap).length;
+    const personal = [], unset = [];
+    const plats = plats0.map(p => {
+      const t = C.cardTail(p.pay);
+      let st = 'biz', card = null;
+      if (t && tmap[t]) { if (tmap[t] === 'personal') st = 'personal'; else card = tmap[t]; }
+      else if (t && configured && !tails.includes(t)) st = 'unset';
+      if (bizOv.has(p.id)) st = bizOv.get(p.id) ? 'biz' : 'personal';
+      const q = { ...p, tail: t, cardName: card };
+      if (st === 'personal') personal.push({ ...q, how: bizOv.has(p.id) ? '人' : '自動（カードの下4桁）' });
+      if (st === 'unset') unset.push(q);
+      return st === 'biz' ? q : null;
+    }).filter(Boolean);
+    const dec = (type) => D.filter(d => d.type === type);
+    const res = { link: new Map(), linkBy: new Map(), whatIs: [], dupOf: new Map(), method: new Map(), why: new Map() };
+    const setLink = (rowId, evid, how) => { res.link.set(rowId, (res.link.get(rowId) || []).concat(evid)); res.linkBy.set(evid, { row: rowId, how }); };
+
+    /* 1. 重複（人の答え → 自動の疑い） */
+    const notDup = new Set(dec('notdup').map(d => d.receipt));
+    const recIds = new Set(recs.map(r => r.id)), trashed = new Set((state.trash || []).filter(t => t.kind === 'receipt' && t.data).map(t => t.data.id));
+    // 元のレシートがゴミ箱にあるときは、残っている方を数える（両方とも消えないように）
+    dec('dup').forEach(d => { if (recIds.has(d.of)) res.dupOf.set(d.receipt, { of: d.of, how: '人' }); });
+    const sorted = recs.slice().sort((a, b) => String(a.uploaded_at).localeCompare(String(b.uploaded_at)) || a.id.localeCompare(b.id));
+    const suspect = new Map(), dupWhy = new Map();
+    for (let i = 0; i < sorted.length; i++) {
+      const b = sorted[i]; if (res.dupOf.has(b.id) || notDup.has(b.id)) continue;
+      for (let j = 0; j < i; j++) {
+        const a = sorted[j]; if (res.dupOf.has(a.id) || suspect.has(a.id)) continue;
+        const v = C.sameReceipt(a, b); if (!v) continue;
+        if (v.sure && S.autoDup !== false) res.dupOf.set(b.id, { of: a.id, how: '自動' }); else suspect.set(b.id, a.id);
+        dupWhy.set(b.id, v.why); break;
+      }
+    }
+    // チャットで「読めない写真 → すぐ撮り直し」と送られたもの：読めない方を重複の疑いにする（人が確かめる）
+    recs.forEach(r => { if (r.retakeBy && !res.dupOf.has(r.id) && !notDup.has(r.id) && recs.some(x => x.id === r.retakeBy)) suspect.set(r.id, r.retakeBy); });
+    const live = recs.filter(r => !res.dupOf.has(r.id) && !suspect.has(r.id));
+
+    /* 2. 人が付けたひも付け */
+    const forced = new Set();
+    dec('link').forEach(d => { if (trashed.has(d.evidence)) return; setLink(d.row, d.evidence, '人'); forced.add(d.row); });
+    dec('cash').forEach(d => res.method.set(d.receipt, { m: '現金', how: '人' }));
+    dec('method').forEach(d => res.method.set(d.receipt, { m: d.method, how: '人' }));
+    const okNoEv = new Set(dec('noevidence').map(d => d.row));
+    const isTransfer = new Set(dec('transfer').map(d => d.row));
+    rows.forEach(r => { if (ruleFor(S, r.payee).transfer) isTransfer.add(r.id); });
+
+    /* 3. 候補づくり：金額が同じで、日付が近いもの */
+    const evAll = [
+      ...live.filter(r => !res.linkBy.has(r.id) && (!res.method.has(r.id) || res.method.get(r.id).m === '翌月明細待ち')).map(r => ({ id: r.id, kind: 'receipt', date: r.ext.date, amount: r.ext.total, alt: r.ext.cardAmount, name: r.ext.store, tol: S.tolDays, cashOnly: r.ext.cash && !r.ext.card })),
+      ...plats.filter(p => !res.linkBy.has(p.id) && !/ギフト|残高|ポイント/.test(p.pay || '')).map(p => ({ id: p.id, kind: 'platform', date: p.date, amount: p.total, name: p.platform, tol: S.platformTolDays }))
+    ].filter(e => e.date && e.amount != null);
+    const open = rows.filter(r => !forced.has(r.id));
+    const cand = new Map(), back = new Map();
+    open.forEach(r => {
+      // Amazon・楽天・Yahoo のカード明細は、ネットの注文とは 5b（商品の組み合わせ）で結ぶ。ここでは注文の合計どうしで結ばない
+      const online = !!C.siteOf(r.payee);
+      const list = evAll.filter(e => !(e.kind === 'platform' && (online || C.siteOf(e.name))) && (e.amount === r.amount || e.alt === r.amount) && r.amount !== 0 && Math.abs(C.days(r.date, e.date)) <= e.tol)
+        .map(e => ({ e, s: e.kind === 'platform' ? Math.max(C.sim(r.payee, e.name), /amazon|アマゾン/.test(C.normName(r.payee)) && /amazon/i.test(e.name) ? 1 : 0, /facebk|meta|facebook/.test(C.normName(r.payee)) && /meta|facebook/i.test(e.name) ? 1 : 0) : C.sim(r.payee, e.name) }))
+        // 現金の印だけのレシートは、お店の名前も合うときだけ候補にする
+        .filter(x => !(x.e.cashOnly && x.s < 0.5));
+      cand.set(r.id, list);
+      list.forEach(x => back.set(x.e.id, (back.get(x.e.id) || []).concat({ row: r.id, s: x.s })));
+    });
+
+    /* 4. 一対一で決まるものから順に決める */
+    const usedE = new Set(), usedR = new Set();
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const r of open) {
+        if (usedR.has(r.id)) continue;
+        const c = cand.get(r.id).filter(x => !usedE.has(x.e.id));
+        if (c.length !== 1) continue;
+        const other = (back.get(c[0].e.id) || []).filter(b => !usedR.has(b.row));
+        if (other.length !== 1) continue;
+        setLink(r.id, c[0].e.id, '自動（金額・日付）'); usedE.add(c[0].e.id); usedR.add(r.id); changed = true;
+      }
+      // 候補が複数でも、お店の名前で一つにしぼれるもの
+      for (const r of open) {
+        if (usedR.has(r.id)) continue;
+        const c = cand.get(r.id).filter(x => !usedE.has(x.e.id)).sort((a, b) => b.s - a.s);
+        if (c.length < 2) continue;
+        if (!(c[0].s >= 0.5 && c[1].s < 0.25)) continue;
+        const rivals = (back.get(c[0].e.id) || []).filter(b => !usedR.has(b.row) && b.row !== r.id && b.s >= 0.25);
+        if (rivals.length) continue;
+        setLink(r.id, c[0].e.id, '自動（金額・日付・店名）'); usedE.add(c[0].e.id); usedR.add(r.id); changed = true;
+      }
+      // 同じカード・同じ日・同じ店・同じ額の行が2つ以上：どの行に結んでも結果は同じなので、人に聞かずに順に結ぶ
+      if (!changed) for (const r of open) {
+        if (usedR.has(r.id)) continue;
+        const c = cand.get(r.id).filter(x => !usedE.has(x.e.id)); if (!c.length || c.some(x => x.e.kind !== 'receipt' || x.e.date !== c[0].e.date || C.sim(x.e.name, c[0].e.name) < 0.8)) continue;
+        const same = b => b.card === r.card && b.date === r.date && b.amount === r.amount && C.normName(b.payee) === C.normName(r.payee);
+        const riv = (back.get(c[0].e.id) || []).filter(b => !usedR.has(b.row)).map(b => open.find(x => x.id === b.row));
+        if (riv.length < 2 || !riv.every(same)) continue;
+        setLink(r.id, c[0].e.id, '自動（金額・日付）'); usedE.add(c[0].e.id); usedR.add(r.id); changed = true; break;
+      }
+    }
+
+    /* 5. Amazon などの分割請求：1つの注文 = カード明細2行の合計 */
+    plats.filter(p => !res.linkBy.has(p.id) && !usedE.has(p.id) && !/ギフト|残高|ポイント/.test(p.pay || '')).forEach(p => {
+      const pool = open.filter(r => !usedR.has(r.id) && !(cand.get(r.id) || []).some(x => !usedE.has(x.e.id)) && Math.abs(C.days(r.date, p.date)) <= S.platformTolDays && C.sim(r.payee, p.platform) + (/amazon|アマゾン/.test(C.normName(r.payee)) && /amazon/i.test(p.platform) ? 1 : 0) >= 0.5);
+      const hits = [];
+      for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) if (pool[i].amount + pool[j].amount === p.total) hits.push([pool[i], pool[j]]);
+      if (hits.length === 1) hits[0].forEach(r => { setLink(r.id, p.id, '自動（分割請求）'); usedR.add(r.id); }), usedE.add(p.id);
+    });
+
+    /* 5b. ネットの注文：カードの1行 = 1つの注文の「一部の商品」（発送ごと・商品ごとに別の日に請求される） */
+    // 付け合わせは重いので、入っている明細・注文が前と同じなら前の結果を使う（答えるたびに数秒止まらないように）
+    const omR = open.filter(r => !usedR.has(r.id)), omLo = omR.reduce((m, r) => !m || r.date < m ? r.date : m, ''), omHi = omR.reduce((m, r) => r.date > m ? r.date : m, '');
+    // 明細の期間に関係する注文だけを探す（何年分の履歴を入れても遅くならない）
+    const omP = !omLo ? [] : plats.filter(p => !usedE.has(p.id) && p.date >= C.addDays(omLo, -(S.onlineDays || C.ONLINE_DAYS) - 5) && p.date <= C.addDays(omHi, 5));
+    const omKey = JSON.stringify([S.onlineDays || 0, omR.map(r => [r.id, r.date, r.amount, r.card, r.payee]), omP.map(p => [p.id, p.date, p.total, p.pay, p.cardName, p.shipping, p.points, (p.lines || []).map(l => [l.amount, l.cancelled ? 1 : 0])])]);
+    if (C._omCache && C._omCache.key === omKey) var om = C._omCache.val; else { var om = C.matchOnline(omR, omP, S); C._omCache = { key: omKey, val: om }; }
+    om.links.forEach(l => { setLink(l.row, l.order, l.how); usedR.add(l.row); res.partLines = res.partLines || new Map(); res.partLines.set(l.row, (res.partLines.get(l.row) || []).concat(l.names)); });
+    om.ambiguous.forEach(a => { usedR.add(a.row); res.whatIs.push({ kind: 'ambiguous', row: a.row, options: a.orders, q: 'ネットの注文のどれか決められません（同じ金額の組み合わせが複数）。どれですか？' }); });
+    res.online = om;
+
+    /* 6. 残ったものを「これ何？」へ */
+    const latest = rows.reduce((m, r) => r.date > m ? r.date : m, ''), earliest = rows.reduce((m, r) => !m || r.date < m ? r.date : m, '');
+    open.forEach(r => {
+      if (usedR.has(r.id)) return;
+      const c = (cand.get(r.id) || []).filter(x => !usedE.has(x.e.id));
+      if (c.length) res.whatIs.push({ kind: 'ambiguous', row: r.id, options: c.map(x => x.e.id), q: '同じ金額の候補が複数あります。どれですか？' });
+      else if (isTransfer.has(r.id)) return;
+      else if (r.amount < 0) { if (!okNoEv.has(r.id)) res.whatIs.push({ kind: 'refund', row: r.id, q: '返金です。何の返金ですか？' }); }
+      else if (!okNoEv.has(r.id) && !ruleFor(S, r.payee).noEvidence) { if (S.smallUnder > 0 && r.amount < S.smallUnder) { (res.small = res.small || new Set()).add(r.id); return; } res.whatIs.push({ kind: 'noevidence', row: r.id, q: 'このカード明細のレシート・明細が見つかりません' }); }
+    });
+    const ambE = new Set(res.whatIs.filter(w => w.kind === 'ambiguous').flatMap(w => w.options));
+    recs.forEach(r => {
+      if (res.dupOf.has(r.id)) return;
+      if (suspect.has(r.id)) { res.whatIs.push({ kind: 'dup', receipt: r.id, of: suspect.get(r.id), q: '同じレシートが2回登録されていませんか？' }); return; }
+      if (res.linkBy.has(r.id) || res.method.has(r.id) || ambE.has(r.id)) return;
+      const e = r.ext;
+      if (e.currency && e.total == null) {
+        // 外貨：金額では探せないので、店名と日付が近いカード明細を候補に出す（人が選ぶ）
+        const used = new Set(res.link.keys());
+        const opts = rows.filter(x => !used.has(x.id) && e.date && Math.abs(C.days(x.date, e.date)) <= 5 && C.sim(x.payee, e.store) >= 0.4).map(x => x.id);
+        res.whatIs.push({ kind: 'foreign', receipt: r.id, rows: opts, q: `外貨のレシートです（${e.currency} ${e.foreignTotal != null ? e.foreignTotal : '?'}）。どのカード明細ですか？` });
+      } else if (e.problems.length) res.whatIs.push({ kind: 'unreadable', receipt: r.id, q: `読み取れない所があります（${e.problems.join('・')}）` });
+      else if (e.cash && e.card && e.splitOk) res.method.set(r.id, { m: 'カードと現金', how: '自動（支払い欄）' });
+      else if (e.cash && e.card) res.whatIs.push({ kind: 'mixed', receipt: r.id, q: '現金とカードの両方の印があります。どちらで払いましたか？' });
+      else if (e.emoney && !e.cash) res.method.set(r.id, { m: '電子マネー・QR', how: '自動（電子マネーの印）' });
+      else if (e.cash) res.method.set(r.id, { m: '現金', how: '自動（お預り・お釣り）' });
+      else if (e.card && (!latest || C.days(latest, e.date) <= S.tolDays)) res.method.set(r.id, { m: '翌月明細待ち', how: '自動' });
+      else if (e.card) res.whatIs.push({ kind: 'cardmissing', receipt: r.id, q: 'カード払いの印がありますが、カード明細に見つかりません' });
+      else res.whatIs.push({ kind: 'unknownpay', receipt: r.id, q: '現金かカードか分かりません' });
+    });
+    plats.forEach(p => {
+      if (res.linkBy.has(p.id) || usedE.has(p.id) || ambE.has(p.id) || (res.online && res.online.touched.has(p.id))) return;
+      // 注文の領収書（注文番号が書いてある写真）がカード明細と結ばれていれば、その注文は見つかっている
+      if (p.ref && p.ref.length >= 8 && recs.some(r => res.linkBy.has(r.id) && (r.text || '').includes(p.ref))) return;
+      if (/ギフト|残高|ポイント|コンビニ|セブンイレブン|セブン-イレブン|ローソン|ファミリーマート|前払|代引|代金引換|銀行振込|後払い/.test(p.pay || '')) return; // カード以外で払った注文 → 取引一覧に独立した行として出す
+      // 全部キャンセル・未発送の注文は、お金が動いていないので聞かない
+      if (p.lines && p.lines.length && p.lines.every(l => l.cancelled)) return;
+      // 明細の最後の日から10日以内の注文は、次の明細で請求される見込み（聞かずに「請求待ち」）
+      if (latest && C.days(latest, p.date) <= S.tolDays * 2) { (res.waitOrders = res.waitOrders || []).push(p.id); return; }
+      // 入れてあるカード明細より前の注文（何年分もの履歴を入れたとき）は、明細がないので聞かない
+      if (!earliest || p.date < earliest) return;
+      res.whatIs.push({ kind: 'platformmissing', platform: p.id, q: 'この注文に当たるカード明細が見つかりません' });
+    });
+
+    /* 7. 取引一覧 */
+    const ov = { ...(state.overrides || {}) };
+    // カード明細が来る前にレシートで決めた科目・OK は、明細と結ばれた行へ引き継ぐ（決め直し・二重の書き出しを防ぐ）
+    res.linkBy.forEach((l, id) => { if (recIds.has(id) && ov['T:' + id] && !ov['T:' + l.row]) { const { category, confirmed } = ov['T:' + id]; ov['T:' + l.row] = { ...(category ? { category } : {}), confirmed }; } });
+    const recBy = new Map(recs.map(r => [r.id, r])), platBy = new Map(plats.map(p => [p.id, p]));
+    const tx = [];
+    const classify = (t) => {
+      const rule = ruleFor(S, `${t.payee} ${t.payeeRaw || ''} ${t.content}`);
+      const cardBiz = (S.cards.find(c => c.name === t.method) || {}).business || '';
+      t.business = rule.business || cardBiz || '';
+      t.category = rule.category || '';
+      t.suggestedBy = rule.business || rule.category ? `ルール「${rule.word}」` : cardBiz ? 'カードの既定' : '';
+    };
+    rows.forEach(r => {
+      const ev = (res.link.get(r.id) || []).map(id => recBy.get(id) || platBy.get(id)).filter(Boolean);
+      const rec = ev.find(e => e.ext), pl = ev.find(e => e.items);
+      const t = { id: 'T:' + r.id, date: r.date, payee: rec ? (rec.ext.store || r.payee) : r.payee, payeeRaw: r.payee, amount: r.amount, method: r.card,
+        content: [rec && rec.memo, ...(res.partLines && res.partLines.has(r.id) ? res.partLines.get(r.id) : pl ? pl.items : []), ...(rec ? rec.ext.items : [])].filter(Boolean).slice(0, 4).join(' / '), receiptTax: rec && rec.ext.total === r.amount ? rec.ext.taxLines : null, evidence: ev.map(e => e.id), link: ev.length ? res.linkBy.get(ev[0].id).how : '', src: r };
+      tx.push(t);
+    });
+    recs.forEach(r => {
+      if (res.dupOf.has(r.id) || res.linkBy.has(r.id)) return;
+      const m = res.method.get(r.id);
+      tx.push({ id: 'T:' + r.id, date: r.ext.date, payee: r.ext.store || '', amount: r.ext.total, method: m ? m.m : '未定', content: [r.memo, ...r.ext.items].filter(Boolean).slice(0, 4).join(' / '), receiptTax: r.ext.taxLines, evidence: [r.id], link: m ? m.how : '', src: r });
+    });
+    // 現金とカードの併用：カード明細に載らない現金の分を別の行にする
+    recs.forEach(r => {
+      const l = res.linkBy.get(r.id); if (!l || r.ext.cardAmount == null || r.ext.total == null) return;
+      const row = rows.find(x => x.id === l.row); if (!row || row.amount !== r.ext.cardAmount) return;
+      // ポイント・クーポンで払った分：設定で「値引き（行を作らない）」か「別の行にする」かを選ぶ
+      if (r.ext.pointsUsed && !r.ext.cashPaid) { if ((S.pointsAs || '値引き') === '値引き') return; tx.push({ id: 'T:' + r.id + '#ポイント分', date: r.ext.date, payee: r.ext.store || '', amount: r.ext.pointsUsed, method: 'ポイント・クーポン', content: 'ポイント・クーポンで払った分', evidence: [r.id], link: '自動（ポイントの分）', src: r }); return; }
+      tx.push({ id: 'T:' + r.id + '#現金分', date: r.ext.date, payee: r.ext.store || '', amount: r.ext.total - r.ext.cardAmount, method: '現金（カードと併用）', content: [r.memo, ...r.ext.items].filter(Boolean).slice(0, 4).join(' / '), evidence: [r.id], link: '自動（併用の残り）', src: r });
+    });
+    plats.filter(p => /ギフト|残高|ポイント|コンビニ|セブンイレブン|セブン-イレブン|ローソン|ファミリーマート|前払|代引|代金引換|銀行振込|後払い/.test(p.pay || '') && !res.linkBy.has(p.id)).forEach(p =>
+      tx.push({ id: 'T:' + p.id, date: p.date, payee: p.platform, amount: p.total, method: p.pay, content: p.items.slice(0, 4).join(' / '), evidence: [p.id], link: '支払い方法の列', src: p }));
+    const openIds = new Set(res.whatIs.flatMap(w => [w.row && 'T:' + w.row, w.receipt && 'T:' + w.receipt, w.platform && 'T:' + w.platform, ...(w.options || []).map(o => 'T:' + o)]).filter(Boolean));
+    tx.forEach(t => {
+      classify(t);
+      // お店ごとのルールに「内容」があれば、内容が空の取引に入れる（Ramp の「このお店は今後も同じメモ」と同じ）
+      { const r0 = ruleFor(S, `${t.payee} ${t.payeeRaw || ''}`); if (!t.content && r0.memo) { t.content = r0.memo; t.contentBy = `ルール「${r0.word}」`; } }
+      t.alloc = allocFor(S, t.category, t.date);
+      // 税率ごとの金額：レシートから読めたもの → ルール → 既定（仮）
+      const rule = ruleFor(S, `${t.payee} ${t.payeeRaw || ''}`);
+      t.taxLines = (t.receiptTax || [{ rate: rule.rate || S.defaultRate || '10%', amount: t.amount, tax: null, guessed: true }]).map(x => x.rate === '不明' ? { ...x, rate: rule.rate || S.defaultRate || '10%' } : x);
+      if (t.src && isTransfer.has(t.src.id)) { t.transfer = true; t.category = S.transferAccount || '電子マネー'; t.taxLines = [{ rate: '非課税', amount: t.amount }]; t.content = t.content || 'チャージ（お金の移動）'; }
+      Object.assign(t, ov[t.id] || {});
+      // 3点（金額・内容・証拠）のそろい具合
+      const evRecs = t.evidence.map(id => recBy.get(id)).filter(Boolean);
+      t.flags = [];
+      if (!t.content) t.flags.push('内容なし');
+      if (t.src && res.small && res.small.has(t.src.id)) t.flags.push('少額・証拠なし');
+      else if ((!t.evidence.length || (evRecs.length && evRecs.every(e => e.textOnly))) && !t.transfer && !(t.src && t.src.card && (ruleFor(S, t.payeeRaw).noEvidence || okNoEv.has(t.src.id)))) t.flags.push('証拠なし');
+      if (S.bigOver > 0 && t.amount >= S.bigOver && !t.evidence.length) t.flags.push('高額・証拠なし');
+      if (S.checkInvoiceNo && evRecs.length && !evRecs.some(e => e.ext.tnum)) t.flags.push('T番号なし');
+      if (t.taxLines.some(x => x.guessed)) t.flags.push('税率は仮');
+      t.status = openIds.has(t.id) ? 'これ何？' : (ov[t.id] && ov[t.id].confirmed ? '確定' : '確認待ち');
+    });
+    // 項目の提案（過去の答えから）：決まりがないお店は、前に人が付けた項目を出す（freee の「推測」と同じ）。確定は人
+    { const seen = new Map(); tx.forEach(t => { const o = ov[t.id]; if (o && o.category) { const k = C.normName(t.payeeRaw || t.payee); const m = seen.get(k) || new Map(); m.set(o.category, (m.get(o.category) || 0) + 1); seen.set(k, m); } });
+      // レシートを送ったときに本人が選んだ科目は、いちばん上の候補にして、そのまま入れる
+      const recCat = new Map(recs.filter(r => r.category).map(r => [r.id, r.category]));
+      tx.forEach(t => {
+        t.cands = C.suggestCats(t, S, seen);
+        const rc = (t.evidence || []).map(id => recCat.get(id)).find(Boolean);
+        if (rc) { t.cands = [{ cat: rc, why: 'レシートを送ったときに選んだ' }, ...t.cands.filter(c => c.cat !== rc)].slice(0, 5); }
+        if (ov[t.id] && ov[t.id].category) return;
+        if (rc) { t.category = rc; t.suggestedBy = 'レシートを送ったときに選んだ'; return; }
+        if (t.category) return;
+        if (!t.cands.length && t.src && res.small && res.small.has(t.src.id) && S.smallCategory) t.cands = [{ cat: S.smallCategory, why: '少額のときの科目（設定）' }];
+        if (t.cands.length) { t.category = t.cands[0].cat; t.suggestedBy = t.cands[0].why; }
+      }); }
+    // 二重の疑い：証拠のないカード明細と、カード明細に結ばれていないレシートが、金額ほぼ同じ・日付が近い
+    const loneCard = tx.filter(t => t.src && t.src.card && !t.evidence.length && !t.transfer);
+    const loneRec = tx.filter(t => t.src && t.src.ext && !/現金/.test(t.method));
+    loneCard.forEach(c => loneRec.forEach(r => {
+      if (r.amount != null && c.amount > 0 && Math.abs(c.amount - r.amount) <= Math.max(1, c.amount * 0.05) && r.date && Math.abs(C.days(c.date, r.date)) <= 7 && (c.amount === r.amount || C.sim(c.payeeRaw, r.payee) >= 0.3)) {
+        c.flags.push('二重かも'); r.flags.push('二重かも'); c.maybeSame = r.id; r.maybeSame = c.id;
+      }
+    }));
+    tx.sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.id.localeCompare(b.id));
+
+    return { tx, whatIs: res.whatIs, receipts: recs, links: res.linkBy, dup: res.dupOf, suspect, dupWhy, method: res.method, stats: stats(tx, res.whatIs), online: res.online, waitOrders: res.waitOrders || [], personal, unset, skipped, small: res.small ? res.small.size : 0, companyOrders: plats.filter(p => (state.platform || []).some(q => q.id === p.id)) };
+  };
+
+  function ruleFor(S, text) {
+    const n = C.normName(text);
+    // 当てはまるルールが複数あるときは、言葉が長い（細かい）方を優先。同じ長さなら後から作った方（MF の優先度の考え方をまねた）
+    let best = null, bl = -1;
+    for (const r of S.rules || []) { const w = r.word && C.normName(r.word); if (w && n.includes(w) && w.length >= bl) { best = r; bl = w.length; } }
+    return best || {};
+  }
+  function allocFor(S, cat, date) {
+    if (!date) return null;
+    const md = date.slice(5);
+    for (const a of S.alloc || []) {
+      if (a.category && a.category !== cat) continue;
+      const inside = a.from <= a.to ? (md >= a.from && md <= a.to) : (md >= a.from || md <= a.to);
+      if (inside) return { share: a.share, label: a.label || '' };
+    }
+    return null;
+  }
+  function stats(tx, wi) {
+    const s = { total: tx.length, auto: 0, human: 0, confirmed: 0, waiting: 0, whatIs: wi.length, amount: 0, byBiz: {} };
+    tx.forEach(t => {
+      if (/^自動/.test(t.link)) s.auto++; else if (t.link === '人') s.human++;
+      if (t.status === '確定') s.confirmed++; else if (t.status === '確認待ち') s.waiting++;
+      s.amount += t.amount || 0; const b = t.business || '未設定'; s.byBiz[b] = (s.byBiz[b] || 0) + (t.amount || 0);
+    });
+    return s;
+  }
+  C.ruleFor = ruleFor;
+  // 勘定科目の候補（最大5件。freee の「明細勘定科目推測」と同じ数）：①決まり ②前に同じお店で選んだ科目 ③名前の言葉
+  C.suggestCats = (t, S, past) => {
+    const out = [], add = (cat, why) => { if (cat && !out.some(x => x.cat === cat)) out.push({ cat, why }); };
+    const rule = ruleFor(S, `${t.payee} ${t.payeeRaw || ''}`); if (rule.category) add(rule.category, `決まり「${rule.word}」`);
+    const m = past && past.get(C.normName(t.payeeRaw || t.payee)); if (m) [...m.entries()].sort((a, b) => b[1] - a[1]).forEach(([c]) => add(c, '前に同じお店で選んだ'));
+    const text = C.normName(`${t.payee} ${t.payeeRaw || ''} ${t.content || ''}`).replace(/\s/g, '');
+    (S.catHints || []).forEach(([words, cats]) => { const hit = words.split('|').find(w => w && text.includes(C.normName(w).replace(/\s/g, ''))); if (hit) cats.split('|').forEach(c => add(c, `名前に「${hit}」`)); });
+    return out.slice(0, 5);
+  };
+  // 入れたファイルが何かを、中身から決める（人に「どこの明細？」を選ばせない）
+  //  → { kind: 'card' | 'online' | null, site: 'Amazon' | '楽天' | 'Yahoo' | ほか }
+  C.detectCsv = (text, fileName) => {
+    const rows = C.parseCSV(text).slice(0, 10).map(r => r.map(x => C.nfkc(x)));
+    const head = rows.find(r => r.some(x => /日/.test(x)) && r.length >= 3) || [];
+    if (enHead(rows[0] || [])) return { kind: 'online', site: 'Amazon' };
+    if (C.headlessCard(text)) return { kind: 'card' };
+    const H = head.join('|'), all = C.nfkc(text.slice(0, 20000)), fn = C.nfkc(fileName || '').toLowerCase();
+    const strong = /注文番号|注文日|ショップ名|ストア|出品者|取引ID/.test(H);
+    const online = strong || /商品名|購入日|商品|請求日/.test(H);
+    const card = /利用日|利用年月日|利用店|ご利用|利用金額|加盟店/.test(H);
+    if (!online && !card) return { kind: null };
+    if (card && !strong) return { kind: 'card' };
+    let site = null;
+    if (/amazon|アマゾン/.test(fn) || /\b\d{3}-\d{7}-\d{7}\b|D01-\d{7}-\d{7}/.test(all) || /出品者/.test(H)) site = 'Amazon';
+    else if (/rakuten|楽天/.test(fn) || /\d{6}-\d{8}-\d{10}/.test(all) || /ショップ名/.test(H) || /楽天/.test(rows[0] ? rows[0].join('') : '')) site = '楽天';
+    else if (/yahoo|ヤフー/.test(fn) || /ストア/.test(H)) site = 'Yahoo';
+    else site = (fileName || 'ネットの買い物').replace(/\.[^.]+$/, '');
+    return { kind: 'online', site };
+  };
+  // 支払い方法の文字からカードの下4桁を取り出す（「法人カード ****8801」「Mastercard 末尾が 3307」「VISA(1234)」など）
+  C.cardTail = s => { const m = C.nfkc(String(s || '')).match(/(?:\*{2,}|末尾(?:が)?|下4桁|x{2,}|-)\s*(\d{4})|(\d{4})\s*\)?\s*$/i); return m ? (m[1] || m[2]) : null; };
+  C.tails = v => (Array.isArray(v) ? v.join(',') : String(v || '')).split(/[,、\s]+/).map(x => C.nfkc(x).replace(/\D/g, '')).filter(x => x.length === 4);
+
+  /* ---------- ネットの注文とカード明細の突き合わせ（商品の組み合わせ） ---------- */
+  // どのサイトか：カード明細の名前・注文履歴の名前の両方から決める（Amazon と楽天を取り違えない）
+  const SITE = [['amazon', /amazon|amzn|アマゾン/], ['rakuten', /rakuten|楽天|ラクテン/], ['yahoo', /yahoo|ヤフー|ヤフ(?=シヨツ|ジヤパン|オク|$)/], ['paypay', /^paypay/]];
+  // お店での「楽天ペイ」「PayPay」はネットの注文ではない。PAYPAY*〇〇 は Yahoo のお店のこともあるので、お店の名前が合うときだけ Yahoo の注文を探す
+  C.siteOf = s => { const n = C.normName(s).replace(/\s/g, ''); if (/楽天ペイ|ラクテンペイ|rakutenpay/.test(n)) return null; const k = SITE.find(([, re]) => re.test(n)); return k ? k[0] : null; };
+  C.ONLINE_DAYS = 60;   // 注文してから請求されるまで（取り寄せ・予約で長くなる）
+  // 決め方：
+  //  1. カードの1行ごとに「同じサイト・注文日から60日以内の注文の、まだ使っていない商品の組み合わせ（＋送料・−ポイント）」で金額がぴったりになるものを全部探す
+  //  2. 組み合わせが1つしかなく、その商品をほかの行が取り合っていないものから決める。決まったら、その商品を外してやり直す
+  //  3. 最後まで1つに決まらないものは「これ何？」（人が選ぶ）。勝手に選ばない
+  // 数量2以上の商品は1個ずつに分けて持つ（1個ずつ別に発送・請求されることがある。2個まとめての請求は2つを組み合わせれば同じ）
+  const unitize = lines => lines.flatMap(l => l.qty > 1 && l.qty <= 6 && l.amount % l.qty === 0 ? Array.from({ length: l.qty }, (_, i) => ({ ...l, key: l.key + 'u' + i, amount: l.amount / l.qty, unit: true })) : [l]);
+  C.matchOnline = (rows, orders, S) => {
+    const out = { links: [], ambiguous: [], touched: new Set(), left: [] };
+    const ord = orders.filter(o => !/コンビニ|セブンイレブン|セブン-イレブン|ローソン|ファミリーマート|前払|代引|代金引換|銀行振込|後払い|ペイディ|Paidy|ギフト券のみ/.test(o.pay || '')).map(o => {
+      const lines = (o.lines && o.lines.length ? o.lines.filter(l => !l.cancelled) : [{ name: o.items.join(' / ') || o.ref, amount: o.total - (o.shipping || 0) + (o.points || 0) }]).map((l, i) => ({ ...l, key: o.id + '#' + i }));
+      return { o, site: C.siteOf(o.platform) || C.siteOf(o.items.join(' ')), lines: unitize(lines), ship: o.shipping || 0, pts: o.points || 0, usedLines: new Set(), shipUsed: false, ptsUsed: false };
+    });
+    const rws = rows.filter(r => C.siteOf(r.payee));
+    const siteOk = (r, x) => { const st = C.siteOf(r.payee); if (st === 'paypay') return x.site === 'yahoo' && C.sim(r.payee.replace(/^PAYPAY\*/i, ''), x.o.store || '') >= 0.5; return x.site === st; };
+    // 注文のカード（下4桁から分かるとき）と、明細のカードが違うものは結ばない
+    const cardOk = (r, x) => !x.o.cardName || !r.card || x.o.cardName === r.card;
+    let wholeOnly = true;
+    const combosFor = r => {
+      const site = C.siteOf(r.payee), res = [];
+      ord.filter(x => siteOk(r, x) && cardOk(r, x) && r.date >= C.addDays(x.o.date, -3) && C.days(r.date, x.o.date) <= (S.onlineDays || C.ONLINE_DAYS)).forEach(x => {
+        const L = x.lines.filter(l => !x.usedLines.has(l.key)).slice(0, 14), n = L.length;
+        // 返品は、もう請求に使った商品の中から探す
+        if (r.amount < 0) { x.lines.forEach(l => { if (l.amount === -r.amount) res.push({ x, set: [l], ship: false, pts: false, refund: true }); }); return; }
+        for (let m = 1; m < (1 << n); m++) {
+          let sum = 0; const set = []; for (let i = 0; i < n; i++) if (m & (1 << i)) { sum += L[i].amount; set.push(L[i]); }
+          for (const sh of x.ship && !x.shipUsed ? [true, false] : [false]) for (const pt of x.pts && !x.ptsUsed ? [false, true] : [false])
+            if (sum + (sh ? x.ship : 0) - (pt ? x.pts : 0) === r.amount) res.push({ x, set, ship: sh, pts: pt });
+        }
+        // 商品の合計と注文の合計が1円ずれる（注文ごとに税を計算するお店）：まだ何も請求されていない注文は、注文の合計でも探す
+        if (!x.usedLines.size && r.amount > 0 && r.amount === x.o.total && !res.some(k => k.x === x && k.set.length === x.lines.length)) res.push({ x, set: x.lines.slice(), ship: !!x.ship, pts: !!x.pts });
+      });
+      // 1回目は「注文の全部」だけで決める（いちばん多い形）。2回目に商品の組み合わせ
+      let out2 = wholeOnly && r.amount > 0 ? res.filter(k => !k.x.usedLines.size && k.set.length === k.x.lines.length) : res;
+      // 日付の近さ：ふつうは注文から数日で請求される。7日以内の候補があれば、それより2週間以上離れた候補は外す（毎月同じ物を買うときの取り違えを防ぐ）
+      // 請求は注文より前には来ない：注文日が請求日以前の候補があれば、請求日より後の注文は外す（日付の書き方のずれのため、後の注文も3日までは候補に入れている）
+      if (r.amount > 0 && out2.length > 1 && out2.some(k => k.x.o.date <= r.date)) out2 = out2.filter(k => k.x.o.date <= r.date);
+      if (r.amount > 0 && out2.length > 1) { const gap = k => Math.abs(C.days(r.date, k.x.o.date)), g0 = Math.min(...out2.map(gap)); if (g0 <= 7) out2 = out2.filter(k => gap(k) < g0 + 14); }
+      return out2;
+    };
+    const take = (r, c, how) => {
+      c.set.forEach(l => c.x.usedLines.add(l.key)); if (c.ship) c.x.shipUsed = true; if (c.pts) c.x.ptsUsed = true;
+      out.touched.add(c.x.o.id);
+      out.links.push({ row: r.id, order: c.x.o.id, names: (c.refund ? ['返品：'] : []).concat(c.set.map(l => l.name)), lines: c.set.map(l => l.key), how });
+    };
+    let open = rws.filter(r => r.amount > 0), changed = true;
+    for (const phase of [true, false]) { wholeOnly = phase; changed = true;
+    while (changed && open.length) {
+      changed = false;
+      const all = open.map(r => ({ r, c: combosFor(r) }));
+      // 取り合いの数え方：同じ商品の1個ずつは区別しない（残っている個数まで取り合えてよい）
+      const g = l => l.key.replace(/u\d+$/, '');
+      const claim = new Map(); all.forEach(({ r, c }) => c.forEach(k => k.set.forEach(l => claim.set(g(l), (claim.get(g(l)) || new Set()).add(r.id)))));
+      const cap = new Map(); ord.forEach(x => x.lines.filter(l => !x.usedLines.has(l.key)).forEach(l => cap.set(g(l), (cap.get(g(l)) || 0) + 1)));
+      for (const { r, c } of all) {
+        // 同じ商品の組み合わせでも、送料やポイントの付け方だけ違うものは1つとみなす
+        const uniq = [...new Map(c.map(k => [k.x.o.id + ':' + k.set.map(g).sort().join(','), k])).values()];
+        // 組み合わせが複数でも、お店の名前（楽天のショップ名・Yahoo のストア名）が合うものが1つだけならそれ
+        let pick = uniq;
+        if (uniq.length > 1) { const byStore = uniq.filter(k => k.x.o.store && C.sim(r.payee, k.x.o.store) >= 0.5); if (byStore.length === 1) pick = byStore; }
+        if (pick.length !== 1) continue;
+        const k = pick[0]; if (k.set.some(l => (claim.get(g(l)) || new Set()).size > (cap.get(g(l)) || 1))) continue;
+        take(r, k, k.refund ? '自動（返品）' : k.set.length === k.x.lines.length ? '自動（注文の全部）' : '自動（注文の一部・商品の組み合わせ）');
+        open = open.filter(x => x !== r); changed = true; break;
+      }
+    }
+    }
+    wholeOnly = false;
+    // 続けて注文した2〜3件が、まとめて1行で請求されることがある：1件では合う注文がない行だけ、注文の合計どうしを足して探す。
+    // 組み合わせが1つしかなく、ほかの行と取り合っていないときだけ結ぶ（1日以内に続けて出した、まだ何も請求されていない注文どうしに限る）
+    for (let again = true; again;) {
+      again = false;
+      const free = ord.filter(x => !x.usedLines.size && x.lines.length && x.o.total > 0);
+      const sums = open.filter(r => !combosFor(r).length).map(r => {
+        const P = free.filter(x => siteOk(r, x) && cardOk(r, x) && r.date >= x.o.date && C.days(r.date, x.o.date) <= (S.platformTolDays || 10)), hit = [];
+        const near = (a, b) => Math.abs(C.days(a.o.date, b.o.date)) <= 1;
+        for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { if (!near(P[i], P[j])) continue; const t = P[i].o.total + P[j].o.total; if (t === r.amount) hit.push([P[i], P[j]]); else if (t < r.amount) for (let k = j + 1; k < P.length; k++) if (near(P[i], P[k]) && near(P[j], P[k]) && t + P[k].o.total === r.amount) hit.push([P[i], P[j], P[k]]); }
+        return { r, hit };
+      });
+      for (const { r, hit } of sums) {
+        if (hit.length !== 1 || sums.some(y => y.r !== r && y.hit.some(h => h.some(x => hit[0].includes(x))))) continue;
+        hit[0].forEach(x => take(r, { x, set: x.lines.slice(), ship: !!x.ship, pts: !!x.pts }, '自動（まとめて請求）')); open = open.filter(x => x !== r); again = true; break;
+      }
+    }
+    // 返品（マイナスの行）は、買ったときの行を全部決めてから探す
+    open = open.concat(rws.filter(r => r.amount < 0).filter(r => { const c = combosFor(r), u = [...new Map(c.map(k => [k.x.o.id + ':' + k.set[0].name, k])).values()]; if (u.length === 1) { take(r, u[0], '自動（返品）'); return false; } return true; }));
+    open.forEach(r => { const c = combosFor(r); if (c.length) { out.ambiguous.push({ row: r.id, orders: [...new Set(c.map(k => k.x.o.id))] }); c.forEach(k => out.touched.add(k.x.o.id)); } });
+    // まだ請求されていない商品（次の明細・キャンセル・ほかの払い方）
+    ord.forEach(x => x.lines.filter(l => !x.usedLines.has(l.key)).forEach(l => { if (x.usedLines.size) out.left.push({ order: x.o.id, name: l.name, amount: l.amount, date: x.o.date }); }));
+    return out;
+  };
+  // 金額が少しだけ違う候補（ガソリンの確定額・外貨・手数料など）。自動では結ばず、人に見せるだけ。
+  // 幅は Expensify の自動統合の基準（金額の差5%以内・7日以内）をまねた
+  C.nearCandidates = (rows, amount, date, usedRowIds, pct = 5, dayTol = 7) => {
+    if (amount == null) return [];
+    return rows.filter(r => !usedRowIds.has(r.id) && r.amount !== amount && Math.abs(r.amount - amount) <= Math.max(1, Math.abs(amount) * pct / 100) && (!date || Math.abs(C.days(r.date, date)) <= dayTol))
+      .sort((a, b) => Math.abs(a.amount - amount) - Math.abs(b.amount - amount));
+  };
+
+  /* ---------- 書き出し ---------- */
+  C.toCSV = tx => {
+    const h = ['ID', '日付', '支払先', '金額', '支払い方法', '内容', '事業', '区分', '按分', '税率ごとの金額', '状態', '足りないもの', '証拠', 'メモ'];
+    const esc = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    return '\uFEFF' + [h, ...tx.map(t => [t.id, t.date, t.payee, t.amount, t.method, t.content, t.business, t.category, t.allocShare != null ? `${t.allocShare}%` : t.alloc ? `${t.alloc.share}% ${t.alloc.label}` : '', (t.taxLines || []).map(x => `${x.rate}:${x.amount}${x.guessed ? '(仮)' : ''}`).join(' '), t.status, (t.flags || []).join(' '), t.evidence.join(' '), t.memo || ''])].map(r => r.map(esc).join(',')).join('\r\n');
+  };
+
+  /* ---------- 会計ソフトに取り込む形で書き出す ----------
+   * 形式はここ（FORMATS）だけに書く。使う会計ソフトが決まったら、ここだけ直せばよい。
+   * ※列の名前と税区分の名前は、各社のヘルプの記載をもとにした仮のもの。実物のサンプルで要確認。 */
+  const TAXNAME = {
+    mf: { '10%': '課税仕入 10%', '8%': '課税仕入 (軽)8%', '非課税': '対象外' },
+    freee: { '10%': '課対仕入10%', '8%': '課対仕入8%（軽）', '非課税': '対象外' }
+  };
+  // 1取引 → 仕訳の行（税率ごと・按分ごとに分ける）
+  C.toEntries = (t, S) => {
+    const share = t.allocShare != null ? t.allocShare : (t.alloc ? t.alloc.share : 100);
+    const isCash = /現金/.test(t.method || ''), isEm = /電子マネー|QR/.test(t.method || '');
+    const credit = isCash ? S.payAccount.cash : isEm ? (S.payAccount.emoney || S.transferAccount) : S.payAccount.card, creditSub = isCash || isEm || t.method === '翌月明細待ち' ? '' : (t.method || '');
+    const out = [];
+    (t.taxLines || [{ rate: S.defaultRate, amount: t.amount }]).forEach(x => {
+      const biz = Math.round(x.amount * share / 100), rest = x.amount - biz;
+      if (biz) out.push({ date: t.date, debit: t.category || '未設定', rate: x.rate, amount: biz, credit, creditSub, payee: t.payee, memo: [t.content, t.business, share < 100 ? `按分${share}%` : ''].filter(Boolean).join(' / '), id: t.id });
+      if (rest) out.push({ date: t.date, debit: S.allocRestAccount, rate: '非課税', amount: rest, credit, creditSub, payee: t.payee, memo: [t.content, `按分の残り${100 - share}%`].filter(Boolean).join(' / '), id: t.id });
+    });
+    return out;
+  };
+  const FORMATS = {
+    mf: {
+      label: 'マネーフォワード クラウド会計（仕訳帳インポート）',
+      head: ['取引No', '取引日', '借方勘定科目', '借方補助科目', '借方部門', '借方取引先', '借方税区分', '借方インボイス', '借方金額(円)', '借方税額', '貸方勘定科目', '貸方補助科目', '貸方部門', '貸方取引先', '貸方税区分', '貸方インボイス', '貸方金額(円)', '貸方税額', '摘要', '仕訳メモ', 'タグ'],
+      row: (e, n) => [n, e.date.replace(/-/g, '/'), e.debit, '', '', e.payee, TAXNAME.mf[e.rate] || '対象外', '', e.amount, '', e.credit, e.creditSub, '', '', '対象外', '', e.amount, '', e.memo, e.id, '']
+    },
+    freee: {
+      label: 'freee会計（取引インポート）',
+      head: ['収支区分', '管理番号', '発生日', '決済期日', '取引先', '勘定科目', '税区分', '金額', '税計算区分', '税額', '備考', '品目', '部門', 'メモタグ（複数指定可、カンマ区切り）', '決済日', '決済口座', '決済金額'],
+      row: (e, n) => ['支出', n, e.date.replace(/-/g, '/'), '', e.payee, e.debit, TAXNAME.freee[e.rate] || '対象外', e.amount, '内税', '', e.memo, '', '', '', e.date.replace(/-/g, '/'), e.creditSub || e.credit, e.amount]
+    }
+  };
+  C.FORMATS = FORMATS;
+  C.toAccountingCSV = (tx, S, fmt) => {
+    const F = FORMATS[fmt]; if (!F) return C.toCSV(tx);
+    const esc = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const rows = []; let n = 0;
+    tx.forEach(t => { n++; C.toEntries(t, S).forEach(e => rows.push(F.row(e, n))); });
+    return '\uFEFF' + [F.head, ...rows].map(r => r.map(esc).join(',')).join('\r\n');
+  };
+
+  /* ---------- 月ごとの答え合わせ：取り込んだ明細ファイルの合計 ---------- */
+  C.importTotals = state => (state.imports || []).filter(i => i.kind === 'card').map(i => {
+    const rows = (state.cardRows || []).filter(r => r.imp === i.id);
+    const dates = rows.map(r => r.date).sort();
+    return { id: i.id, label: i.label, card: (rows[0] || {}).card, from: dates[0], to: dates[dates.length - 1], sum: rows.reduce((a, r) => a + r.amount, 0), billed: (state.billed || {})[i.id] };
+  });
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = C; else root.Core = C;
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script>
+/* データの置き場所（ここだけ差し替えれば保存先が変わる）
+ *  - LocalStore : このブラウザの中（デモ・試用）
+ *  - GoogleStore: Google ドライブ（Apps Script で動かしたとき自動で切り替わる）
+ * どちらも同じ4つの関数だけを持つ：load / save / putPhoto / getPhoto / dropPhotos
+ */
+(function (root) {
+  'use strict';
+  const LocalStore = () => {
+    const open = () => new Promise((ok, ng) => {
+      const r = indexedDB.open('kurekaRecipt', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('photo'); };
+      r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error);
+    });
+    const tx = async (store, mode, fn) => { const db = await open(); return new Promise((ok, ng) => { const t = db.transaction(store, mode); const s = t.objectStore(store); const q = fn(s); t.oncomplete = () => ok(q && q.result); t.onerror = () => ng(t.error); }); };
+    return {
+      name: 'この端末の中だけ',
+      load: () => tx('kv', 'readonly', s => s.get('state')),
+      save: state => tx('kv', 'readwrite', s => s.put(state, 'state')),
+      putPhoto: (id, dataUrl) => tx('photo', 'readwrite', s => s.put(dataUrl, id)),
+      getPhoto: id => tx('photo', 'readonly', s => s.get(id)),
+      dropPhotos: ids => tx('photo', 'readwrite', s => { ids.forEach(id => s.delete(id)); })
+    };
+  };
+  const GoogleStore = () => {
+    const call = (fn, ...a) => new Promise((ok, ng) => root.google.script.run.withSuccessHandler(ok).withFailureHandler(ng)[fn](...a));
+    return {
+      name: 'Google ドライブ',
+      load: async () => { const s = await call('loadState'); return s ? JSON.parse(s) : null; },
+      // 他の人が先に保存していたら、保存せずに最新の中身を返してもらう
+      save: async state => {
+        const r = JSON.parse(await call('saveState', JSON.stringify(state), state.rev || 0));
+        if (r.conflict) { const e = new Error('conflict'); e.latest = r.state ? JSON.parse(r.state) : null; throw e; }
+        state.rev = r.rev;
+      },
+      whoami: () => call('whoami'),
+      putPhoto: (id, dataUrl) => call('putPhoto', id, dataUrl),
+      getPhoto: id => call('getPhoto', id),
+      dropPhotos: ids => call('dropPhotos', ids),
+      ocr: (id, dataUrl) => call('ocrPhoto', id, dataUrl),
+      // 写真のファイル名を「日付_金額_お店」に、索引簿を最新にする（アプリがなくてもドライブだけで探せるように）
+      sync: (names, index) => call('syncFiles', JSON.stringify(names), index),
+      // 毎日の控え
+      backups: async () => JSON.parse(await call('listBackups')),
+      backup: async n => JSON.parse(await call('loadBackup', n)),
+      keep: () => call('keepNow'),
+      folder: () => call('folderUrl'),
+      status: async () => JSON.parse(await call('status')),
+      begin: where => call('begin', where)
+    };
+  };
+  // IndexedDB が使えない環境では、開いている間だけメモリに置く
+  // Claude のアーティファクトとして開いたとき：自分だけの保存場所（db の data/users/<自分>/。持ち主にも見えない）に置き、スマホと PC で同じデータを使う。
+  // 写真は assets に置き、写真ID → 置き場所 を1件ずつ記録する。1つの記録には大きさの上限があるので、全体を分けて保存する。
+  const ArtifactStore = (db, assets, uid) => {
+    const base = 'data/users/' + uid, CH = 150000; let rev = 0;
+    const readAll = async () => {
+      const m = await db.doc(base + '/meta').get(); if (!m.exists) return null;
+      const md = m.data(); const parts = [];
+      for (let i = 0; i < md.n; i++) { const c = await db.doc(base + '/c' + i).get(); if (!c.exists) throw new Error('保存データの一部が読めません'); parts.push(c.data().s); }
+      rev = md.rev || 0; return JSON.parse(parts.join(''));
+    };
+    return {
+      name: 'Claude のあなた専用の保存場所（スマホと PC で同じ）',
+      load: async () => { const st = await readAll(); if (st) return st; try { return await LocalStore().load(); } catch (e) { return null; } },
+      save: async state => {
+        const m = await db.doc(base + '/meta').get();
+        if (m.exists && (m.data().rev || 0) !== rev) { const e = new Error('conflict'); e.latest = await readAll(); throw e; }
+        const txt = JSON.stringify(state), n = Math.max(1, Math.ceil(txt.length / CH));
+        for (let i = 0; i < n; i++) await db.doc(base + '/c' + i).set({ s: txt.slice(i * CH, (i + 1) * CH) });
+        rev += 1; await db.doc(base + '/meta').set({ rev, n, ts: new Date().toISOString() });
+      },
+      putPhoto: async (id, dataUrl) => {
+        if (!assets) return db.doc(base + '/ph_' + id).set({ d: String(dataUrl).length < 300000 ? dataUrl : '' });
+        const [h, b64] = String(dataUrl).split(','), bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        const a = await assets.upload(new Blob([u], { type: (h.match(/data:([^;]+)/) || [])[1] || 'image/jpeg' }));
+        await db.doc(base + '/ph_' + id).set({ asset: a.id });
+      },
+      getPhoto: async id => { const s = await db.doc(base + '/ph_' + id).get(); if (!s.exists) return null; const d = s.data(); return d.asset ? '/_blob/' + d.asset : d.d; },
+      dropPhotos: async ids => { for (const id of ids) { try { const s = await db.doc(base + '/ph_' + id).get(), as = s.exists && s.data().asset; if (as && assets) await assets.delete(as); await db.doc(base + '/ph_' + id).delete(); } catch (e) { } } }
+    };
+  };
+  const MemoryStore = () => { let st = null; const ph = new Map(); return { name: 'この画面の中だけ（閉じると消えます）', load: async () => st, save: async x => { st = JSON.parse(JSON.stringify(x)); }, putPhoto: async (i, d) => ph.set(i, d), getPhoto: async i => ph.get(i), dropPhotos: async ids => ids.forEach(i => ph.delete(i)) }; };
+  const pick = () => {
+    // お試し版（KEEP_LOCAL）：必ずこの端末の中だけに置く。渡した側にも見えない
+    if (root.KEEP_LOCAL) { const L = LocalStore(), M = MemoryStore(); let use = null, init = null; const g = k => async (...a) => { if (!use) { init = init || L.load().then(() => { use = L; }, () => { use = M; }); await init; } return use[k](...a); }; return { get name() { return (use || L).name; }, load: g('load'), save: g('save'), putPhoto: g('putPhoto'), getPhoto: g('getPhoto'), dropPhotos: g('dropPhotos') }; }
+    if (root.google && root.google.script && root.google.script.run) return GoogleStore();
+    const L = LocalStore(), M = MemoryStore(); let use = null;
+    // アーティファクトの中なら、自分専用の保存場所が使えるか見る（12秒で答えがなければ、このブラウザの中に保存）
+    const tryArtifact = async () => {
+      if (!(root.claude && root.claude.use)) return null;
+      const t = new Promise(ok => setTimeout(() => ok(null), 12000));
+      const go = (async () => { const db = await root.claude.use('db'), user = await root.claude.use('user'); if (!db || !user) return null; const assets = await root.claude.use('assets').catch(() => null); const id = await user.id(); return id ? ArtifactStore(db, assets, id) : null; })().catch(() => null);
+      return Promise.race([go, t]);
+    };
+    let init = null;
+    const guard = k => async (...a) => { if (!use) { init = init || (async () => { const A = await tryArtifact(); if (A) { use = A; return; } try { await L.load(); use = L; } catch (e) { use = M; } })(); await init; } return use[k](...a); };
+    return { get name() { return (use || L).name; }, get ocr() { return use && use.ocr; }, load: guard('load'), save: guard('save'), putPhoto: guard('putPhoto'), getPhoto: guard('getPhoto'), dropPhotos: guard('dropPhotos') };
+  };
+  root.Store = pick();
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script>
+/* 控え（バックアップ）：1つの ZIP に「写真・索引簿・戻すためのデータ」を入れる／ZIP から戻す
+ *  - 中身はアプリがなくても開ける：写真のファイル名は 日付_金額_お店、一覧は 索引簿.csv（国税庁の見本の形をまねた）
+ *  - 戻す：data.json と写真から元どおりにする（弥生会計の「バックアップファイルの復元」をまねた）
+ * 計算と形づくりだけ。保存先には触らない（保存は store.js）。
+ */
+(function (root) {
+  'use strict';
+  const B = {}, enc = new TextEncoder(), dec = new TextDecoder();
+  const T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  // 圧縮なしの ZIP（写真はもともと圧縮済み）。どのパソコンでもそのまま開ける
+  B.zip = files => {
+    const out = [], cen = []; let off = 0, cs = 0;
+    for (const f of files) {
+      const n = enc.encode(f.name), d = typeof f.data === 'string' ? enc.encode(f.data) : f.data, c = crc(d);
+      const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(12, 0x21, true); h.setUint32(14, c, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, n.length, true);
+      const e = new DataView(new ArrayBuffer(46)); e.setUint32(0, 0x02014b50, true); e.setUint16(4, 20, true); e.setUint16(6, 20, true); e.setUint16(8, 0x0800, true); e.setUint16(14, 0x21, true); e.setUint32(16, c, true); e.setUint32(20, d.length, true); e.setUint32(24, d.length, true); e.setUint16(28, n.length, true); e.setUint32(42, off, true);
+      out.push(new Uint8Array(h.buffer), n, d); cen.push(new Uint8Array(e.buffer), n); off += 30 + n.length + d.length; cs += 46 + n.length;
+    }
+    const z = new DataView(new ArrayBuffer(22)); z.setUint32(0, 0x06054b50, true); z.setUint16(8, files.length, true); z.setUint16(10, files.length, true); z.setUint32(12, cs, true); z.setUint32(16, off, true);
+    return new Blob([...out, ...cen, new Uint8Array(z.buffer)], { type: 'application/zip' });
+  };
+  B.unzip = async buf => {
+    const u = new Uint8Array(buf), v = new DataView(u.buffer, u.byteOffset, u.byteLength); let e = u.length - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('バックアップのファイルではないようです');
+    const m = new Map(); let p = v.getUint32(e + 16, true);
+    for (let i = v.getUint16(e + 10, true); i > 0; i--) {
+      const how = v.getUint16(p + 10, true), want = v.getUint32(p + 16, true), cl = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), kl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
+      const name = dec.decode(u.subarray(p + 46, p + 46 + nl)), s = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true); let d = u.subarray(s, s + cl);
+      if (how === 8) d = new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); else if (how) throw new Error('この ZIP の形は読めません');
+      if (crc(d) !== want) throw new Error('ファイルが壊れています：' + name);
+      if (!name.endsWith('/')) m.set(name, d); p += 46 + nl + xl + kl;
+    }
+    return m;
+  };
+  /* 写真のファイル名：20261203_4400_お店.jpg（同じ名前になったら _2 を付ける）。返すのは 写真ID → ファイル名 */
+  B.photoNames = (R, state) => {
+    const used = new Set(), out = new Map(), list = R.receipts.concat(state.trash.filter(t => t.kind === 'receipt').map(t => ({ ...t.data, ext: t.data.manual || {}, trash: true })));
+    for (const r of list) {
+      if (!r.photo || out.has(r.photo)) continue; const e = r.ext || {};
+      const base = [String(e.date || '').replace(/-/g, '') || '日付なし', e.total != null ? e.total : '金額なし', String(e.store || 'お店なし').normalize('NFKC').replace(/[\\/:*?"<>|\s.]+/g, '').slice(0, 30) || 'お店なし'].join('_') + (r.trash ? '_ゴミ箱' : '');
+      let n = base, i = 2; while (used.has(n)) n = base + '_' + i++; used.add(n); out.set(r.photo, n + '.jpg');
+    }
+    return out;
+  };
+  /* 索引簿：取引1つに1行。証拠の欄に、写真のファイル名か注文番号 */
+  B.index = (R, state, names) => {
+    const q = v => { v = v == null ? '' : String(v); if (/^[=+@\t\r]/.test(v) || /^-\D/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const rec = new Map(R.receipts.map(r => [r.id, r])), pl = new Map(state.platform.map(p => [p.id, p])), seen = new Set();
+    const rows = R.tx.slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0).map(t => { const ev = (t.evidence || []).map(id => { const r = rec.get(id), p = pl.get(id); if (r) seen.add(id); return r ? names.get(r.photo) || '' : p ? `${p.platform} 注文番号 ${p.ref}` : ''; }).filter(Boolean); return [t.date, t.amount, t.payee, t.category || '', t.method || '', ev.join(' / '), { 'これ何？': '質問に未回答', '確認待ち': '科目の確認待ち', '確定': '完了' }[t.status] || t.status || '', t.memo || t.content || '']; });
+    R.receipts.filter(r => !seen.has(r.id)).forEach(r => rows.push([r.ext.date || '', r.ext.total == null ? '' : r.ext.total, r.ext.store || '', r.category || '', '', names.get(r.photo) || '', R.dup.has(r.id) || R.suspect.has(r.id) ? '同じレシートの疑い（数えていない）' : 'まだ帳簿に入っていない', r.memo || '']));
+    return '\uFEFF' + [['連番', '日付', '金額', '取引先', '勘定科目', '支払い方法', '証拠（写真のファイル名・注文番号）', '状態', '備考'], ...rows.map((r, i) => [i + 1, ...r])].map(r => r.map(q).join(',')).join('\r\n');
+  };
+  const month = n => /^\d{8}_/.test(n) ? `${n.slice(0, 4)}-${n.slice(4, 6)}` : '日付なし';
+  /* 控えを作る。getPhoto(id) は data: か、読める URL を返す。写真が取れなかったら数を返す（黙って抜かさない） */
+  B.make = async (state, R, getPhoto, onStep) => {
+    const names = B.photoNames(R, state), ids = [...names.keys()], files = [], photos = {}, missing = []; let done = 0, at = 0;
+    const one = async () => { while (at < ids.length) { const id = ids[at++], path = `レシートの写真/${month(names.get(id))}/${names.get(id)}`; try { const src = await getPhoto(id); if (!src) throw 0; const b = await (/^data:/.test(src) ? unData(src) : fetch(src).then(r => { if (!r.ok) throw 0; return r.arrayBuffer().then(x => new Uint8Array(x)); })); photos[id] = path; files.push({ name: path, data: b }); } catch (e) { missing.push(names.get(id)); } if (onStep) onStep(++done, ids.length); } };
+    await Promise.all(Array.from({ length: 4 }, one)); files.sort((a, b) => a.name < b.name ? -1 : 1);
+    files.unshift({ name: '索引簿.csv', data: B.index(R, state, names) }, { name: 'data.json', data: JSON.stringify({ app: 'keiri-matome', v: 1, at: new Date().toISOString(), photos, missing, state }) });
+    return { blob: B.zip(files), photos: Object.keys(photos).length, missing };
+  };
+  const unData = s => { const bin = atob(s.split(',')[1]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+  const toData = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); const t = u[0] === 0x89 ? 'image/png' : u[0] === 0x25 ? 'application/pdf' : 'image/jpeg'; return `data:${t};base64,` + btoa(s); };
+  /* 控えを開く（まだ何も書き換えない）。photo(id) で写真を1枚ずつ取り出せる */
+  B.open = async buf => {
+    const m = await B.unzip(buf), k = [...m.keys()].find(x => /(^|\/)data\.json$/.test(x)); if (!k) throw new Error('このアプリのバックアップではないようです');
+    const d = JSON.parse(dec.decode(m.get(k))), pre = k.slice(0, -9); if (d.app !== 'keiri-matome' || !d.state || !Array.isArray(d.state.receipts)) throw new Error('このアプリのバックアップではないようです');
+    const ids = Object.keys(d.photos), lost = ids.filter(id => !m.has(pre + d.photos[id]));
+    return { at: d.at, state: d.state, ids: ids.filter(id => !lost.includes(id)), missing: (d.missing || []).length + lost.length, photo: id => toData(m.get(pre + d.photos[id])) };
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = B; else root.Backup = B;
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script>
+/* 経理まとめるくん（最小版）
+ * 下のタブは3つ：レシート（毎日）・明細を入れる（月1回）・帳簿（月1回）
+ * 画面の作りは reports/画面設計_v1.md（freee「自動で経理」・QuickBooks「For review」・Xero・Ramp をまねた）
+ * 計算はすべて core.js（決まったプログラム）。この画面は、入れる・聞く・見せるだけ。
+ */
+(function () {
+  'use strict';
+  const C = window.Core, Store = window.Store;
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(Math.round(n || 0)).toLocaleString('ja-JP');
+  const now = () => new Date().toISOString();
+  const uid = p => p + Math.random().toString(36).slice(2, 9);
+  let keepDraft = false, sending = 0;
+  let pendingUnconf = null, pendingEmpty = false, sheetFor = null, trashOpen = false, S = null, R = null, view = 'book', tab = null, month = 'all', justIn = false, installState = '';
+
+  const blank = () => ({ v: 1, settings: { ...C.defaultSettings(), companyCards: '', tailMap: {}, cardSigs: {}, smallUnder: 0, smallCategory: '雑費', bigOver: 10000, skipHolders: [], skipCards: [] }, cardRows: [], platform: [], receipts: [], imports: [], decisions: [], overrides: {}, history: [], trash: [] });
+  const log = (target, field, from, to) => S.history.push({ ts: now(), user: S.settings.user, target, field, from, to });
+  const toast = m => { document.querySelectorAll('.toast').forEach(x => x.remove()); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2800); };
+  // 保存は1つずつ順番に行う（重ねて送ると、自分の保存どうしがぶつかって、後の写真が消えるため）。画面は待たずに先に変える
+  let saving = 0, saveQ = Promise.resolve(), savedIds = new Set();
+  const markSaved = () => { savedIds = new Set(S.receipts.concat(S.trash.filter(t => t.kind === 'receipt').map(t => t.data)).map(r => r.id)); };
+  const saveMark = () => { const h = $('#savest'); if (h) h.textContent = saving || sending > 0 ? '保存中…' : ''; };
+  function commit(msg) {
+    R = C.compute(S); saving++; saveMark(); render();
+    return saveQ = saveQ.then(() => saveOne(msg)).catch(e => { toast('保存できませんでした：' + e.message); });
+  }
+  async function saveOne(msg) {
+    let note = '';
+    try {
+      // うしろに次の保存が待っているときは、そちらがまとめて保存する（同じ中身を何度も送らない）
+      const ids = S.receipts.map(r => r.id);
+      if (saving === 1) try { await Store.save(S); ids.forEach(i => savedIds.add(i)); }
+      catch (e) {
+        if (e.message !== 'conflict' || !e.latest) { toast('保存できませんでした：' + e.message); return; }
+        // 別の端末が先に保存していた：最新を読み直し、こちらで撮ったばかりのレシートは足して保存し直す（写真をなくさない）
+        const mine = S, L = e.latest, have = new Set(L.receipts.concat(L.trash.filter(t => t.kind === 'receipt').map(t => t.data)).map(r => r.id));
+        const add = mine.receipts.filter(r => !savedIds.has(r.id) && !have.has(r.id));
+        L.receipts.push(...add); let filled = 0;
+        L.receipts.forEach(r => { const m = mine.receipts.find(x => x.id === r.id); if (m && m !== r && !r.text && !r.manual && (m.text || m.manual)) { r.text = m.text; if (m.manual) { r.manual = m.manual; r.readBy = m.readBy; } filled++; } });
+        S = L; setMe(); R = C.compute(S); markSaved(); add.forEach(r => savedIds.delete(r.id));
+        if (add.length || filled) { try { await Store.save(S); markSaved(); } catch (x) { toast('保存できませんでした：' + x.message); return; } }
+        note = '別の端末で先に更新されていたので、最新を読み直しました' + (add.length ? '（撮ったレシートは残しています）' : '。今の操作をもう一度してください');
+      }
+    } finally { saving--; saveMark(); keepDraft = true; render(); }
+    if (note || msg) document.querySelectorAll('.toast').forEach(x => x.remove()); if (note || msg) toast(note || msg); syncSoon();
+  }
+  window.addEventListener('beforeunload', e => { if (saving || sending) { e.preventDefault(); e.returnValue = ''; } });
+  // ドライブ版：写真のファイル名と索引簿を、少し待ってからまとめて直す（失敗しても帳簿の保存には影響しない。次の保存でまた試す）
+  let syncT = null, synced = new Map(); const B = window.Backup;
+  function syncSoon() {
+    if (!Store.sync) return; clearTimeout(syncT);
+    syncT = setTimeout(async () => { const names = B.photoNames(R, S), diff = [...names].filter(([id, n]) => synced.get(id) !== n); try { await Store.sync(diff, B.index(R, S, names)); diff.forEach(([id, n]) => synced.set(id, n)); } catch (e) { } }, 2500);
+  }
+
+  /* ---------- 控え（バックアップ） ---------- */
+  let bkOpen = false, bkDays = null, bkWait = null, bkBusy = '';
+  const when = t => { const d = new Date(t); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  async function saveFile(name, blob) {
+    const cl = window.claude && window.claude.use;
+    if (cl) { const dl = await Promise.race([window.claude.use('downloads'), new Promise(ok => setTimeout(() => ok(null), 3000))]).catch(() => null); if (!dl) return 'no'; try { await dl.save({ filename: name, data: blob }); return 'ok'; } catch (e) { return e && e.code === 'declined' ? 'stop' : 'no'; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000); return 'ok';
+  }
+  async function makeBackup() {
+    if (bkBusy) return; bkOpen = true; bkBusy = 'バックアップを作っています…'; render();
+    try {
+      const d = new Date(), z = await B.make(S, R, id => Store.getPhoto(id), (n, all) => { bkBusy = `写真を集めています… ${n} / ${all}`; const x = $('#bkbusy'); if (x) x.textContent = bkBusy; });
+      const r = await saveFile(`経理まとめるくん_バックアップ_${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.zip`, z.blob); bkBusy = '';
+      if (r === 'no') { render(); return toast('この画面ではファイルを保存できません'); } if (r === 'stop') { render(); return toast('保存をやめました'); }
+      S.backupAt = now(); log('控え', '保存', '', `写真 ${z.photos}枚`); await commit(z.missing.length ? `バックアップを保存しました。ただし、写真 ${z.missing.length}枚は取り出せず入っていません` : `バックアップを保存しました（写真 ${z.photos}枚）`);
+    } catch (e) { bkBusy = ''; render(); toast('バックアップを保存できませんでした：' + e.message); }
+  }
+  // 戻す：先に中身を見せて、確かめてから入れ替える。写真を全部戻してから帳簿を入れ替える（途中で止まっても今の帳簿は残る）
+  async function restore() {
+    const w = bkWait; if (!w || bkBusy) return; bkBusy = '戻しています…'; render();
+    try {
+      if (Store.keep) await Store.keep();
+      if (w.ids) for (let i = 0; i < w.ids.length; i++) { const x = $('#bkbusy'); if (x) x.textContent = `写真を戻しています… ${i + 1} / ${w.ids.length}`; const have = await Promise.resolve(Store.getPhoto(w.ids[i])).catch(() => null); if (!have) await Store.putPhoto(w.ids[i], w.photo(w.ids[i])); }
+      const rev = S.rev, names0 = S.settings.names; S = { ...blank(), ...w.state, settings: { ...blank().settings, ...w.state.settings } }; S.settings.names = { ...(w.state.settings || {}).names, ...names0 }; setMe(); if (rev == null) delete S.rev; else S.rev = rev;
+      bkWait = null; bkBusy = ''; bkDays = null; sheetFor = null; justSaved = null; month = 'all'; tab = null; synced = new Map(); log('控え', '戻した', '', when(w.at)); await commit('バックアップの中身に戻しました');
+    } catch (e) { bkBusy = ''; render(); toast('戻せませんでした（今の帳簿はそのままです）：' + e.message); }
+  }
+  const counts = st => `明細 ${st.cardRows.length}行・レシート ${st.receipts.length}枚・購入履歴 ${st.platform.length}件`;
+  function vBackup() {
+    const has = S.cardRows.length || S.receipts.length || S.platform.length, old = has && !S.demo && !Store.sync && (!S.backupAt || Date.now() - new Date(S.backupAt) > 31 * 864e5);
+    const wait = bkWait ? `<div style="margin-top:10px;padding:12px;border-radius:8px;background:var(--warn-bg)"><b>${esc(when(bkWait.at))} の状態に戻しますか？</b><p style="margin:6px 0">戻したあと：${counts(bkWait.state)}<br>今：${counts(S)}</p><p class="muted">今の帳簿は、この状態に置き換わります。${Store.keep ? '今の中身も「戻す前」として残します。' : '残したいときは、先に「ファイルに保存する」を押してください。'}${bkWait.missing ? `<br>このバックアップには、写真 ${bkWait.missing}枚が入っていません。` : ''}</p><div class="row"><button class="btn sm danger" data-bkgo>この状態に戻す</button><button class="btn sm" data-bkno>やめる</button></div></div>` : '';
+    return `<div class="card" id="bkbox"><b>バックアップ</b>
+      <p class="muted" style="margin:6px 0">${Store.sync ? '毎日、自動でドライブに残しています。パソコンにも残したいときは、下のボタンを押してください。' : '写真と帳簿を1つのファイルにして、パソコンやスマホに保存します。'}${S.backupAt ? `<br>前回：${esc(when(S.backupAt))}` : ''}</p>
+      ${bkBusy ? `<p id="bkbusy"><b>${esc(bkBusy)}</b></p>` : `<div class="row"><button class="btn ${old ? 'pri' : ''}" data-bkmake ${has ? '' : 'disabled'}>ファイルに保存する</button></div>${wait}
+      <details style="margin-top:12px" ${bkOpen && !bkWait ? 'open' : ''}><summary style="cursor:pointer">バックアップから元に戻す</summary><div class="row" style="margin-top:8px"><label class="btn sm" style="cursor:pointer">保存したファイルから戻す<input type="file" id="bkfile" accept=".zip,application/zip" style="display:none"></label>${Store.backups && !bkDays ? '<button class="btn sm" data-bkdays>前の日の状態に戻す</button>' : ''}</div>
+      ${bkDays ? (bkDays.length ? `<div class="list" style="margin-top:8px">${bkDays.slice(0, 31).map(x => `<div class="it" style="cursor:default"><div class="m"><div class="p">${esc(x.label)}</div></div><button class="btn sm" data-bkday="${esc(x.name)}">見る</button></div>`).join('')}</div>` : '<p class="muted">まだありません</p>') : ''}</details>`}
+    </div>`;
+  }
+  // 設定（右上）：ふだんの作業では使わないものは、ここにまとめる
+  function vSet() {
+    const n = (S.settings.names || {})[meKey], where = Store.sync ? 'あなたの Google ドライブ' : /Claude/.test(Store.name) ? 'Claude の中（あなただけが見られます）' : /閉じると/.test(Store.name) ? '保存できていません（閉じると消えます）' : 'この端末の中だけ';
+    return `<h2>設定</h2>
+      ${n ? `<div class="card"><b>使う人</b><div class="row" style="margin-top:6px;align-items:center"><span style="flex:1">${esc(n)}</span><button class="btn sm" data-myname>変える</button></div></div>` : ''}
+      <div class="card"><b>データの保存先</b><div class="row" style="margin-top:6px;align-items:center"><span style="flex:1">${where}</span>${Store.folder ? '<button class="btn sm" data-bkfolder>フォルダを開く</button>' : ''}</div></div>
+      ${vBackup()}
+      ${installState === 'available' ? '<button class="btn sm" data-install>PC にアプリとして入れる</button>' : ''}`;
+  }
+
+  /* ---------- ファイルを入れる（種類は中身から自動で見分ける） ---------- */
+  // カード明細のファイル名は月ごとに変わるので、見出しの形＋ファイル名（数字を除く）でカードを見分ける
+  const cardName = (text, file) => {
+    const h = (C.parseCSV(text).find(r => r.some(x => /利用日|ご利用/.test(C.nfkc(x)))) || []).map(x => C.nfkc(x).trim()).join('|') + '#' + C.nfkc(file || '').toLowerCase().replace(/\.[^.]+$/, '').replace(/[\d_\-\s()（）]+/g, '');
+    const sigs = S.settings.cardSigs = S.settings.cardSigs || {};
+    if (!sigs[h]) sigs[h] = 'カード' + (Object.keys(sigs).length + 1);
+    return sigs[h];
+  };
+  // Google の文字読み取りは大きな写真を受け付けないことがあるため、2MB より小さくする
+  // 写真を小さくする：長い辺ではなく画素数（約300万画素）で決める。細長いレシートでも文字の幅がつぶれない
+  const fit = (w, h) => Math.min(1, Math.sqrt(3.0e6 / (w * h)), 5000 / Math.max(w, h));
+  const shrinkUrl = url => new Promise(ok => { const im = new Image(); im.onload = () => { const k = fit(im.width, im.height); if (k >= 1 && /^data:image\/jpeg/.test(url) && url.length < 2.4e6) return ok(url); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); let u; for (const q of [0.85, 0.75, 0.65, 0.5]) { u = c.toDataURL('image/jpeg', q); if (u.length < 2.4e6) break; } ok(u); }; im.onerror = () => ok(url); im.src = url; });
+  const shrink = f => f.dataUrl ? shrinkUrl(f.dataUrl) : new Promise(ok => { const r = new FileReader(); r.onload = () => /^image\//.test(f.type) ? shrinkUrl(r.result).then(ok) : ok(r.result); r.readAsDataURL(f); });
+
+  /* ---------- アプリの中のカメラ ---------- */
+  // まず画面の中のカメラ（続けて撮れる）を使う。Google の枠の中などで開けないと分かったら、スマホのカメラに切り替える
+  let camNg = false;
+  const camBlocked = () => { const p = document.permissionsPolicy || document.featurePolicy; try { return !!(p && p.allowsFeature) && !p.allowsFeature('camera'); } catch (e) { return false; } };
+  const nativeCam = () => !!window.KEEP_LOCAL || camNg || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || camBlocked();
+  const toCanvas = url => new Promise((ok, ng) => { const im = new Image(); im.onload = () => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); ok(c); }; im.onerror = ng; im.src = url; });
+  const fileUrl = f => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
+  /* 読み取り：写真1枚ごとに読んで、文字を上から順につなげる（つなげた後の写真は字が小さくなるため）。同じレシートの読み取りは順番に */
+  const jobs = new Map(), readErr = new Map();
+  function readInto(id, urls, whole) {
+    reading.add(id); readErr.delete(id);
+    const j = (jobs.get(id) || Promise.resolve()).then(async () => {
+      const texts = []; let m = null, err = '';
+      try { if (Store.ocr) for (const u of urls) texts.push((await Store.ocr(id, await shrinkUrl(u))) || ''); else m = await readByClaude(await whole()); } catch (e) { err = e.message || 'エラー'; }
+      const r = S.receipts.find(x => x.id === id), text = texts.filter(Boolean).join('\n');
+      if (jobs.get(id) === j) { reading.delete(id); jobs.delete(id); } if (err) readErr.set(id, err);
+      if (!r) return render();
+      if (text) r.text = r.text ? r.text + '\n' + text : text;
+      if (m && r.readBy !== '人') { r.manual = m; r.readBy = 'Claude'; }
+      keepDraft = true; await commit('');
+    });
+    jobs.set(id, j); return j;
+  }
+  const photoOf = async pid => { const u = thumbs.get(pid) || await Store.getPhoto(pid); if (!u) throw new Error('前の写真が読めませんでした'); return u; };
+  const putPhoto = async url => { const pid = uid('ph'); try { await Store.putPhoto(pid, url); } catch (e) { await Store.putPhoto(pid, url); } thumbs.set(pid, url); return pid; };
+  const joinUrls = async us => shrinkUrl(stitch(await Promise.all(us.map(toCanvas))));
+  // 送ったレシートの写真の下に、続きの写真をつなげる（長いレシート）
+  async function addMore(id, file) {
+    const r = S.receipts.find(x => x.id === id); if (!r) return;
+    sending++; keepDraft = true; render();
+    try {
+      const part = await shrink(file), old = r.photo, url = await joinUrls([await photoOf(old), part]), pid = await putPhoto(url), n = S.receipts.find(x => x.id === id);
+      if (!n) return; log(id, '写真に続きを足す', old, pid); n.photo = pid; n.parts = (n.parts || 1) + 1;
+      sending--; const read = readInto(id, [part], async () => url); await commit(`続きを足しました（${n.parts}枚つなぎ）`); sending++; await read;
+    } catch (e) { toast('つなげられませんでした：' + e.message); }
+    finally { sending--; keepDraft = true; render(); }
+  }
+  // 上と下を別々のレシートとして送ってしまったとき：前の1枚の下につなげて、1枚のレシートにする（後の方はゴミ箱に残る）
+  const prevOf = r => S.receipts.filter(x => x.id !== r.id && x.uploaded_at <= r.uploaded_at && new Date(r.uploaded_at) - new Date(x.uploaded_at) < 15 * 6e4).sort((a, b) => a.uploaded_at < b.uploaded_at ? 1 : -1)[0];
+  async function joinPrev(id) {
+    const r = S.receipts.find(x => x.id === id), p = r && prevOf(r); if (!p) return;
+    if (reading.has(id) || reading.has(p.id)) return toast('読み取りが終わってから押してください');
+    sending++; render();
+    try {
+      const a = await photoOf(p.photo), b = await photoOf(r.photo), url = await joinUrls([a, b]), pid = await putPhoto(url);
+      const at = p.text || '', bt = r.text || ''; if (!toTrash(id)) return;
+      log(p.id, '前の写真とつなげる', p.photo, pid); p.photo = pid; p.parts = (p.parts || 1) + (r.parts || 1); p.category = p.category || r.category; p.memo = p.memo || r.memo; sheetFor = p.id;
+      if (at && bt) p.text = at + '\n' + bt; else p.text = '';
+      const read = at && bt && Store.ocr ? null : readInto(p.id, [a, b], async () => url);
+      sending--; await commit('1枚のレシートにつなげました'); sending++; await read;
+    } catch (e) { toast('つなげられませんでした：' + e.message); }
+    finally { sending--; keepDraft = true; render(); }
+  }
+  let moreFor = null;
+  // 細長いレシートは、上から順に何回かに分けて撮り、縦につなげて1枚にする
+  let camStream = null, shots = [];
+  const stopCam = () => { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; const o = $('#camview'); if (o) o.remove(); };
+  async function openCam() {
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return $('#cam').click();
+    try { camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1920 } }, audio: false }); }
+    catch (e) { camNg = true; $('#cam').click(); return render(); }
+    shots = [];
+    const o = document.createElement('div'); o.id = 'camview';
+    o.style.cssText = 'position:fixed;inset:0;z-index:30;background:#000;display:flex;flex-direction:column;color:#fff';
+    o.innerHTML = `<div style="flex:1;position:relative;overflow:hidden"><video id="camv" autoplay playsinline muted style="width:100%;height:100%;object-fit:contain"></video>
+        <div style="position:absolute;inset:6% 14%;border:2px dashed rgba(255,255,255,.7);border-radius:8px;pointer-events:none"></div>
+        <div id="camtip" style="position:absolute;top:10px;left:0;right:0;text-align:center;font-size:15px;text-shadow:0 1px 3px #000">レシートを枠に合わせて撮ってください</div></div>
+      <div style="padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:space-between;gap:10px;background:#111">
+        <button class="btn sm" data-camclose style="background:#333;color:#fff;border-color:#333">やめる</button>
+        <button data-camshot aria-label="撮る" style="width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#c8c8c8"></button>
+        <button class="btn sm pri" data-camdone disabled>完了</button></div>`;
+    document.body.appendChild(o); $('#camv').srcObject = camStream;
+  }
+  const camTip = () => { const t = $('#camtip'), d = $('[data-camdone]'); if (!t) return; d.disabled = !shots.length; d.textContent = shots.length ? `完了（${shots.length}枚）` : '完了'; t.textContent = shots.length ? `${shots.length}枚撮りました。長いレシートなら、続きの部分を撮ってください（上から順に、少し重ねて）` : 'レシートを枠に合わせて撮ってください'; };
+  const camShot = () => { const v = $('#camv'); if (!v || !v.videoWidth) return; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0); shots.push(c); camTip(); };
+  // 何枚かを、幅をそろえて縦につなげる
+  const stitch = cs => { const W = Math.min(1600, Math.max(...cs.map(c => c.width))), hs = cs.map(c => Math.round(c.height * W / c.width)), out = document.createElement('canvas'); out.width = W; out.height = hs.reduce((a, b) => a + b, 0); const g = out.getContext('2d'); let y = 0; cs.forEach((c, i) => { g.drawImage(c, 0, y, W, hs[i]); y += hs[i]; }); return out.toDataURL('image/jpeg', 0.9); };
+  async function camDone() { if (!shots.length) return; const url = shots.length === 1 ? shots[0].toDataURL('image/jpeg', 0.9) : stitch(shots); const n = shots.length; const urls = shots.map(c => c.toDataURL('image/jpeg', 0.9)); stopCam(); shots = []; await addReceipts([{ dataUrl: url, type: 'image/jpeg', parts: n, urls }]); }
+
+  // 写真の文字を Claude に読んでもらう（日付・合計・お店だけ）。読むだけで、決めるのは人（結果は画面で直せる）
+  const dataToBlob = d => { const [h, b] = String(d).split(','), bin = atob(b), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: (h.match(/data:([^;]+)/) || [])[1] || 'image/jpeg' }); };
+  const readByClaude = async dataUrl => {
+    if (!(window.claude && window.claude.use) || !/^data:image\//.test(dataUrl)) return null;
+    const sample = await Promise.race([window.claude.use('sample'), new Promise(ok => setTimeout(() => ok(null), 10000))]); if (!sample) return null;
+    const lim = await sample.limits().catch(() => null); if (!lim || !lim.images) return null;
+    // 読むだけ（書いてある文字をそのまま）。どの払い方かの判定・照合はプログラムがする
+    const j = await sample.json('これは日本のレシートまたは領収書の写真です。書いてあるとおりに読み取り、次の JSON だけを返してください：{"date":"YYYY-MM-DD","time":"HH:MM","total":合計金額の整数（税込・値引き後・円）,"store":"お店の名前","receiptNo":"レシート番号・取引番号など（あれば）","payWords":"支払いの欄に書いてある言葉をそのまま（例：クレジット、タッチ決済、iD、QUICPay、PayPay、Suica、お預り、お釣り、現金、ポイント利用）","cardPaid":クレジット・タッチ決済で払った金額の整数,"pointsUsed":ポイント・クーポン・商品券で払った金額の整数,"cashPaid":現金で払った金額の整数（お預りではなく、お釣りを引いた額）}。書いていない項目は null。推測で埋めないでください。', { images: [dataToBlob(dataUrl)], modelTier: 'default' });
+    if (!j || typeof j !== 'object') return null;
+    const int = v => v != null && v !== '' && Number.isFinite(+v) ? Math.round(+v) : null;
+    const out = {}; if (/^\d{4}-\d{2}-\d{2}$/.test(j.date || '')) out.date = j.date; if (int(j.total) != null) out.total = int(j.total); if (j.store) out.store = String(j.store).slice(0, 60);
+    if (/^\d{1,2}:\d{2}$/.test(j.time || '')) out.time = j.time; if (j.receiptNo) out.receiptNo = String(j.receiptNo).slice(0, 40);
+    if (j.payWords) out.payWords = String(j.payWords).slice(0, 120);
+    ['cardPaid', 'pointsUsed', 'cashPaid'].forEach(k => { const v = int(j[k]); if (v != null && v > 0) out[k] = v; });
+    return Object.keys(out).length ? out : null;
+  };
+  const photoSig = d => { let h = 5381; for (let i = 0; i < d.length; i++) h = ((h * 33) ^ d.charCodeAt(i)) >>> 0; return d.length + '-' + h.toString(36); };
+  // 撮ったらまず保存し、読み取りはそのあと（読み取りが遅い・途中で閉じた・失敗した、でも写真は残る）
+  const reading = new Set();
+  async function addReceipts(files) {
+    const added = []; sending += files.length; keepDraft = true; render(); window.scrollTo(0, 0);
+    for (const f of files) {
+      try {
+        const d = await shrink(f), pid = await putPhoto(d);
+        const r = { id: uid('r_') + '.jpg', photo: pid, sig: photoSig(d), text: '', memo: '', category: '', uploaded_at: now(), uploaded_by: S.settings.user, ...(f.parts > 1 ? { parts: f.parts } : {}) };
+        S.receipts.push(r); added.push([r.id, f.urls || [d], d]); reading.add(r.id);
+      } catch (e) { toast('写真を保存できませんでした。もう一度撮ってください：' + e.message); }
+      sending--;
+    }
+    if (!added.length) return render();
+    log('レシート', '写真', '', `${added.length}枚`);
+    sheetFor = added[added.length - 1][0]; justSaved = null; editRec = null; keepDraft = true;
+    const done = commit('');
+    // Google ドライブ版では、ドライブの文字読み取り。それ以外では、Claude に日付・合計・お店などを読んでもらう。読めなければ、自分で金額を入れる
+    for (const [id, urls, d] of added) await readInto(id, urls, async () => d);
+    await done;
+  }
+  async function addCsvs(files, slot) {
+    const msgs = [];
+    for (const f of files) {
+      const text = f.csv != null ? f.csv : C.decode(await f.arrayBuffer()), d = C.detectCsv(text, f.name);
+      if (d.kind === 'card') {
+        const name = cardName(text, f.name); let rows;
+        try { rows = C.readCardCsv(text, name, f.name); } catch (e) { msgs.push(`${f.name}：読めません（${e.message}）`); continue; }
+        const have = new Set(S.cardRows.map(r => r.id)), add = rows.filter(r => !have.has(r.id));
+        const iid = uid('imp'); S.cardRows.push(...add.map(r => ({ ...r, imp: iid }))); S.imports.push({ id: iid, kind: 'card', label: `${name}：${f.name}`, count: add.length, ts: now() });
+        log('取り込み', 'カード明細', f.name, `${add.length}行`);
+        msgs.push(`${name}の明細 ${add.length}行${rows.length > add.length ? `（${rows.length - add.length}行は入れ済み）` : ''}${slot === 'plat' ? '（カード明細として入れました）' : ''}`);
+      } else if (d.kind === 'online') {
+        const list = C.readPlatformCsv(text, d.site, f.name);
+        const have = new Set(S.platform.map(r => r.id)), add = list.filter(r => !have.has(r.id));
+        const iid = uid('imp'); S.platform.push(...add.map(r => ({ ...r, imp: iid }))); S.imports.push({ id: iid, kind: 'plat', label: `${d.site}：${f.name}`, count: add.length, ts: now() });
+        log('取り込み', 'ネットの履歴', f.name, `${add.length}件`);
+        msgs.push(`${d.site}の履歴 ${add.length}件${slot === 'card' ? '（購入履歴として入れました）' : ''}`);
+      } else msgs.push(`${f.name}：カード明細でも購入履歴でもないようです`);
+    }
+    justIn = true;
+    await commit(msgs.join(' ／ '));
+  }
+
+  /* ---------- ① レシート ---------- */
+  // 写真と一緒に勘定科目を選ぶ（その場で決めておく。あとで帳簿で直せる）。よく使う科目だけを大きなボタンで出す
+  const QUICK = ['会議費', '接待交際費', '消耗品費', '車両費', '旅費交通費', '仕入高'];
+  const MEAL = ['会議費', '接待交際費'];
+  let recCat = null;
+  let editRec = null, justSaved = null;
+  function recItem(r) {
+    const e = r.ext || {}, raw = S.receipts.find(x => x.id === r.id) || {}, busy = reading.has(r.id), need = !busy && (e.total == null || !e.date), open = need || editRec === r.id;
+    // 同じレシートの疑い（自動で外したもの・聞いているもの、どちらも同じ見せ方。答えるまで数えない）
+    const d0 = R.dup.get(r.id), ofId = d0 ? d0.of : R.suspect.get(r.id), of = ofId && R.receipts.find(x => x.id === ofId), dup = !!of;
+    const w = R.whatIs.find(x => x.receipt === r.id && /unknownpay|mixed|cardmissing/.test(x.kind)), mt = R.method.get(r.id);
+    const pay = e.cardAmount != null && e.pointsUsed ? `カード ${yen(e.cardAmount)}＋ポイント ${yen(e.pointsUsed)}` : e.cardAmount != null && e.cashPaid ? `カード ${yen(e.cardAmount)}＋現金 ${yen(e.cashPaid)}` : mt ? (mt.m === '翌月明細待ち' ? 'カード' : mt.m) : w && w.kind !== 'cardmissing' ? '' : e.card ? 'カード' : e.emoney ? '電子マネー・QR' : e.cash ? '現金' : '';
+    const st = dup ? '<span class="st sq">数えていません</span>' : R.links.has(r.id) ? '<span class="st sc">カード明細と一致</span>' : '';
+    const head = `<div style="display:flex;gap:10px;width:100%;align-items:flex-start">
+        <img data-thumb="${esc(r.photo || '')}" alt="" style="width:52px;height:68px;object-fit:cover;border-radius:6px;background:var(--line);flex:none">
+        <div class="m" style="flex:1">
+          <div class="p">${busy ? '<b>読み取っています…</b>' : e.store ? esc(e.store) : '<span class="muted">お店：—</span>'}</div>
+          <div class="s">${e.date ? esc(e.date.slice(5).replace('-', '/')) : '日付：—'} ・ <b>${e.total != null ? yen(e.total) : '金額：—'}</b></div>
+          <div class="s">${r.category ? `<b>${esc(r.category)}</b>` : '何の費用：まだ'}${r.memo ? ' ・ ' + esc(r.memo) : ''}${pay ? ' ・ ' + esc(pay) : ''}</div>
+          <div class="s" style="margin-top:2px">${saving && !savedIds.has(r.id) ? '<span class="st sq">保存しています…</span>' : '<span class="st sc">✓ 保存済み</span>'}${justSaved === r.id ? ' <b style="color:var(--ok)">いま保存しました</b>' : ''} ${st}</div>
+        </div>
+        ${open || dup || busy ? '' : `<button class="btn sm" data-recedit="${esc(r.id)}">直す</button>`}</div>`;
+    const form = !open ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:${need ? 'var(--warn-bg)' : 'var(--bg)'}">
+        <div class="s" style="margin-bottom:6px"><b>${need ? (raw.manual || raw.text ? '読めない所がありました。' : '自動で読み取れませんでした。') + '金額と日付を入れて「これで保存」を押してください' + (readErr.has(r.id) ? `<br><span class="muted">理由：${esc(readErr.get(r.id))}</span>` : '') : raw.readBy === 'Claude' ? '読み取った内容を直して「これで保存」' : '直して「これで保存」'}</b></div>
+        <div class="row" style="gap:6px"><input type="date" data-rd="${esc(r.id)}" value="${esc(e.date || '')}" style="width:9.5em"><input type="number" inputmode="numeric" data-rt="${esc(r.id)}" value="${e.total != null ? esc(e.total) : ''}" placeholder="金額" style="width:7em"><input type="text" data-rs="${esc(r.id)}" value="${esc(e.store || '')}" placeholder="お店" style="flex:1;min-width:6em"></div>
+        <div class="row" style="gap:6px;margin-top:6px"><select data-rc="${esc(r.id)}" style="flex:1"><option value="">何の費用（あとで帳簿でも選べます）</option>${S.settings.categories.map(c => `<option ${c === r.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+          <select data-rp="${esc(r.id)}" style="flex:1">${[['', '払い方：自動'], ['card', 'カード'], ['cash', '現金'], ['emoney', '電子マネー・QR']].map(([v, l]) => `<option value="${v}" ${v === handPay(r.id) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="row" style="gap:6px;margin-top:6px"><button class="btn sm pri" data-rsave="${esc(r.id)}">これで保存</button>${need ? '' : `<button class="btn sm" data-recedit="">やめる</button>`}${need && !raw.text && !raw.manual ? `<button class="btn sm" data-reread="${esc(r.id)}">もう一度読み取る</button>` : ''}<span style="flex:1"></span><button class="btn sm danger" data-rectrash="${esc(r.id)}">消す</button></div></div>`;
+    // 上と下を別々に撮ったとき：どちらかに読めない所があれば、1枚につなげられるようにする
+    const pv = !busy && prevOf(raw), pe = pv && !reading.has(pv.id) && (R.receipts.find(x => x.id === pv.id) || {}).ext, join = pe && (need || pe.total == null || !pe.date) ? `<button class="btn" data-joinprev="${esc(r.id)}" style="flex-basis:100%;margin-top:8px">ひとつ前の写真とつなげる（同じレシートの続き）</button>` : '';
+    const pic = x => `<div style="flex:1;text-align:center"><img data-thumb="${esc(x.photo || '')}" alt="" style="width:100%;max-width:130px;height:150px;object-fit:cover;border-radius:6px;background:var(--line)"><div class="muted">${esc(x.ext.store || 'お店：—')}<br>${esc((x.ext.date || '').slice(5).replace('-', '/'))} ${esc(x.ext.time || '')} ${x.ext.total != null ? yen(x.ext.total) : ''}</div></div>`;
+    const dupBox = !dup ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:12px;border-radius:8px;background:var(--warn-bg)"><b>前に送ったレシートと同じではありませんか？</b><div class="muted">${esc(R.dupWhy.get(r.id) || '')}</div>
+        <div class="row" style="margin:8px 0;align-items:flex-start;flex-wrap:nowrap">${pic(of)}${pic(r)}</div>
+        <div class="row"><button class="btn pri" data-isdup="${esc(r.id)}|${esc(ofId)}" style="flex:1">同じ（1枚にする）</button><button class="btn" data-notdup="${esc(r.id)}" style="flex:1">違います</button></div></div>`;
+    // 現金かカードか：レシートに書いていないときだけ、その場で聞く
+    const payBox = dup || need || busy || !w ? '' : `<div style="flex-basis:100%;margin-top:8px;padding:10px;border-radius:8px;background:var(--warn-bg)"><b>${w.kind === 'cardmissing' ? 'カード明細に見つかりません。何で払いましたか？' : '何で払いましたか？'}</b><div class="row" style="margin-top:6px">${[['card', 'カード'], ['cash', '現金'], ['emoney', '電子マネー・QR']].map(([v, l]) => `<button class="btn sm" data-setpay="${esc(r.id)}|${v}">${l}</button>`).join('')}</div></div>`;
+    return `<div class="it" style="cursor:default;flex-wrap:wrap${justSaved === r.id ? ';outline:2px solid var(--ok)' : ''}">${head}${join}${dupBox}${payBox}${dup ? '' : form}</div>`;
+  }
+  // 払い方を人が決めたもの（読み取りより優先）
+  const handPay = id => { const d = S.decisions.filter(x => x.receipt === id && (x.type === 'cash' || x.type === 'method')).pop(); return !d ? '' : d.type === 'cash' ? 'cash' : d.method === '翌月明細待ち' ? 'card' : 'emoney'; };
+  const setPay = (id, v) => { const was = handPay(id); if (was === v) return; S.decisions = S.decisions.filter(x => !(x.receipt === id && (x.type === 'cash' || x.type === 'method')));
+    if (v) S.decisions.push({ ...(v === 'cash' ? { type: 'cash' } : { type: 'method', method: v === 'card' ? '翌月明細待ち' : '電子マネー・QR' }), receipt: id, ts: now(), user: S.settings.user }); log(id, '払い方', was, v); };
+  // ゴミ箱へ：確定した取引の証拠は、先に帳簿で「やり直す」をしてもらう（証拠だけ無くなるのを防ぐ）
+  const toTrash = id => { const i = S.receipts.findIndex(x => x.id === id); if (i < 0) return false;
+    if (R.tx.some(t => t.status === '確定' && (t.evidence || []).includes(id))) { toast('帳簿で「完了」にしたレシートです。先に帳簿で「やり直す」を押してください'); return false; }
+    const [r] = S.receipts.splice(i, 1), x = R.receipts.find(y => y.id === id) || { ext: {} };
+    S.trash.push({ kind: 'receipt', ts: now(), user: S.settings.user, label: `${(x.ext.date || '').slice(5).replace('-', '/')} ${x.ext.store || 'レシート'} ${x.ext.total != null ? yen(x.ext.total) : ''}`.trim(), data: r }); log(id, 'ゴミ箱へ', '', '');
+    if (sheetFor === id) sheetFor = null; editRec = null; return true; };
+  // 小さな写真を、画面を描いたあとで読み込む
+  const thumbs = new Map();
+  // 見えている写真だけ、1枚ずつ読む（同じ写真を何度も取りに行かない）
+  const thumbGet = new Map(); let thumbQ = Promise.resolve();
+  const thumbLoad = id => { if (!thumbGet.has(id)) { const p = thumbQ = thumbQ.then(async () => { if (thumbs.has(id)) return; try { const d = await Store.getPhoto(id); thumbs.set(id, d && /^(data:image|\/_blob\/|blob:|https:)/.test(d) ? d : ''); } catch (e) { thumbs.set(id, ''); } }); thumbGet.set(id, p); } return thumbGet.get(id); };
+  const thumbPut = im => { const u = thumbs.get(im.dataset.thumb); if (u) im.src = u; };
+  const thumbIO = new IntersectionObserver(es => es.forEach(x => { if (!x.isIntersecting) return; thumbIO.unobserve(x.target); const id = x.target.dataset.thumb; thumbLoad(id).then(() => document.querySelectorAll('img[data-thumb]').forEach(im => { if (im.dataset.thumb === id) thumbPut(im); })); }), { rootMargin: '100px' });
+  function loadThumbs() { thumbIO.disconnect(); for (const im of document.querySelectorAll('img[data-thumb]')) { const id = im.dataset.thumb; if (!id) continue; if (thumbs.has(id)) thumbPut(im); else thumbIO.observe(im); } }
+  function vRec() {
+    const recs = (R ? R.receipts : []).slice().sort((a, b) => String(b.uploaded_at).localeCompare(a.uploaded_at));
+    const last = sheetFor && S.receipts.find(x => x.id === sheetFor);
+    const camBtn = nativeCam()
+      ? `<label for="cam" class="btn pri" style="cursor:pointer;width:100%;min-height:${last ? 96 : 220}px;font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px"><span style="font-size:${last ? 30 : 56}px;line-height:1">📷</span>${last ? '次のレシートを撮る' : 'レシートを撮る'}</label>`
+      : `<button class="btn pri" data-camopen style="width:100%;min-height:${last ? 96 : 220}px;font-size:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border-radius:16px"><span style="font-size:${last ? 30 : 56}px;line-height:1">📷</span>${last ? '次のレシートを撮る' : 'レシートを撮る'}</button>`;
+    // 撮った直後：読み取った中身と、必要な質問だけ
+    const lr = last && R.receipts.find(x => x.id === last.id), isDup = lr && (R.dup.has(lr.id) || R.suspect.has(lr.id));
+    const sheet = !lr ? '' : `<div class="card list" style="border:2px solid ${isDup ? 'var(--warn)' : 'var(--ok)'}">
+        <div style="font-weight:700;color:${isDup ? 'var(--warn-ink)' : 'var(--ok-ink)'}">${isDup ? '確認してください' : saving && !savedIds.has(lr.id) ? '保存しています…' : '✓ 保存しました'}</div>${recItem(lr)}
+        ${isDup ? '' : `<div style="margin:10px 0 6px;font-weight:700">何の費用？ <span class="muted" style="font-weight:400">（あとでもOK）</span></div>
+        <div class="chips">${QUICK.map(c => `<button class="chip ${last.category === c ? 'on' : ''}" data-setcat="${esc(c)}">${esc(c)}</button>`).join('')}<select data-setcatsel style="width:auto;min-height:44px"><option value="">ほか</option>${S.settings.categories.filter(c => !QUICK.includes(c)).map(c => `<option ${last.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        ${MEAL.includes(last.category) ? `<div class="row" style="margin-top:8px"><input type="text" id="memo" value="${esc(last.memo || '')}" placeholder="誰と何人（例：〇〇様と4人）" style="flex:1"><button class="btn sm pri" data-setmemo>保存</button></div>` : ''}
+        <div class="row" style="margin-top:10px"><span style="flex:1"></span>${editRec === last.id || !reading.has(last.id) && (lr.ext.total == null || !lr.ext.date) ? '' : `<button class="btn sm danger" data-rectrash="${esc(last.id)}">間違えたので消す</button>`}</div>`}
+      </div>`;
+    const rest = recs.filter(r => !last || r.id !== last.id), waits = r => R.dup.has(r.id) && R.dup.get(r.id).how !== '人' || R.suspect.has(r.id);
+    rest.sort((a, b) => waits(b) - waits(a)); // 聞きたいものを上に
+    const tr = S.trash.map((t, i) => ({ t, i })).filter(x => x.t.kind === 'receipt');
+    // 撮った直後は、長いレシートの「続き」と「次のレシート」を大きく並べる
+    const more = last && nativeCam() ? `<button class="btn" data-recmore="${esc(last.id)}" style="width:100%;min-height:64px;font-size:18px;margin-bottom:10px;border:2px solid var(--acc);color:var(--acc-ink);font-weight:700">↓ 同じレシートの続きを撮る</button>` : '';
+    const wait = sending > 0 ? `<div class="card" id="sending"><b>写真を保存しています…</b><div class="muted">このまま次を撮れます。画面は閉じないでください</div></div>` : '';
+    return `${wait}${more}${sheet}<div style="margin:${last ? '12px 0' : '8px 0 12px'}">${camBtn}</div>
+      <div class="row" style="justify-content:center"><label for="pick" class="muted" style="cursor:pointer;text-decoration:underline;padding:10px">写真から選ぶ</label></div>
+      ${rest.length ? `<h3>${last ? '前に送ったレシート' : '送ったレシート'}（${rest.length}枚）</h3><div class="card list">${rest.slice(0, 50).map(recItem).join('')}</div>` : ''}
+      ${tr.length ? `<details id="trashbox" ${trashOpen ? 'open' : ''} style="margin-top:16px"><summary class="muted" style="padding:10px 0;cursor:pointer">ゴミ箱（${tr.length}枚）</summary><div class="card list">${tr.map(({ t, i }) => `<div class="it" style="cursor:default"><div class="m"><div class="p">${esc(t.label)}</div></div><button class="btn sm" data-restore="${i}">戻す</button></div>`).join('')}<div class="row" style="margin-top:10px"><button class="btn sm danger" data-emptytrash>${pendingEmpty ? 'もう一度押すと、完全に消えます' : 'ゴミ箱を空にする'}</button>${S.trash.length > tr.length ? '<span class="muted">取り消したファイルも一緒に消えます</span>' : ''}</div></div></details>` : ''}`;
+  }
+
+  /* ---------- ② 明細を入れる ---------- */
+  function vUp() {
+    const cards = {}; S.cardRows.forEach(r => { const c = cards[r.card] = cards[r.card] || { n: 0, sum: 0, from: r.date, to: r.date }; c.n++; c.sum += r.amount; if (r.date < c.from) c.from = r.date; if (r.date > c.to) c.to = r.date; });
+    const sites = {}; S.platform.forEach(p => { const x = sites[p.platform] = sites[p.platform] || { n: 0, sum: 0, from: p.date, to: p.date }; x.n++; x.sum += p.total || 0; if (p.date < x.from) x.from = p.date; if (p.date > x.to) x.to = p.date; });
+    // 履歴に出てくるカードの下4桁：会社か個人かを一度だけ聞く
+    const lo = S.cardRows.reduce((m, r) => !m || r.date < m ? r.date : m, ''), near = lo ? C.addDays(lo, -C.ONLINE_DAYS) : '';   // 明細より前の、もう使っていないカードのことは聞かない
+    const tails = new Map(); S.platform.filter(p => p.date >= near).forEach(p => { const t = C.cardTail(p.pay); if (!t) return; const v = tails.get(t) || { n: 0, sum: 0, label: p.pay }; v.n++; v.sum += p.total || 0; tails.set(t, v); });
+    const comp = C.tails(S.settings.companyCards), tm = S.settings.tailMap || {};
+    const unsetN = [...tails.keys()].filter(t => !comp.includes(t) && tm[t] !== 'personal').length;
+    const tailQ = [...tails].map(([t, v]) => { const cur = comp.includes(t) ? 'biz' : tm[t] === 'personal' ? 'personal' : ''; return `<div class="it" style="cursor:default${cur ? '' : ';background:var(--warn-bg)'}"><div class="m"><div class="p">下4桁 <b>${esc(t)}</b>（${v.n}件）</div><div class="s">${esc(v.label)}</div></div><button class="chip ${cur === 'biz' ? 'on' : ''}" data-tail="${esc(t)}|biz">会社</button><button class="chip ${cur === 'personal' ? 'on' : ''}" data-tail="${esc(t)}|personal">個人</button></div>`; }).join('');
+    // 入っているものを「何月分」で見せる（利用日・注文日の月）。間の月が抜けていたら知らせる
+    const byMonth = (list, key, dateOf, amtOf) => { const m = {}; list.forEach(x => { const k = x[key], ym = String(dateOf(x)).slice(0, 7); const o = (m[k] = m[k] || {}); const v = (o[ym] = o[ym] || { n: 0, sum: 0 }); v.n++; v.sum += amtOf(x) || 0; }); return m; };
+    const gaps = yms => { const out = []; if (yms.length < 2) return out; let [y, mo] = yms[0].split('-').map(Number); const last = yms[yms.length - 1]; for (let i = 0; i < 36; i++) { mo++; if (mo > 12) { mo = 1; y++; } const k = `${y}-${String(mo).padStart(2, '0')}`; if (k >= last) break; if (!yms.includes(k)) out.push(k); } return out; };
+    const ymL = k => `${+k.slice(5)}月分`;
+    const have = (m, unit) => Object.keys(m).length ? Object.entries(m).map(([k, o]) => { const every = Object.keys(o).sort(), yms = every.slice(-12), older = every.slice(0, -12), g = gaps(yms), row = ym => `<tr><td>${ymL(ym)} <span class="muted">${ym.slice(0, 4)}年</span></td><td class="n">${o[ym].n}${unit}</td><td class="n">${yen(o[ym].sum)}</td></tr>`; return `<div style="margin-top:10px"><b style="font-size:15px">${esc(k)}</b>${g.length ? ` <span class="st sq">${g.map(ymL).join('・')}がありません</span>` : ''}<table>${yms.map(row).join('')}</table>${older.length ? `<details><summary class="muted" style="cursor:pointer;padding:8px 0">それより前（${older.length}か月分）</summary><table>${older.map(row).join('')}</table></details>` : ''}</div>`; }).join('') : '';
+    const cardsM = byMonth(S.cardRows, 'card', r => r.date, r => r.amount), sitesM = byMonth(S.platform, 'platform', p => p.date, p => p.total);
+    const COL = { 1: 'var(--acc)', 2: '#2f8f7f' };   // ① 青、② 落ち着いた青緑（蛍光色は使わない）
+    const step = (n, done) => `<span style="display:inline-flex;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;font-weight:700;margin-right:6px;background:${done ? 'var(--ok)' : COL[n]};color:#fff">${done ? '✓' : n}</span>`;
+    return `<h2>明細を入れる <span class="muted">月に1回</span></h2>
+      <div class="card" style="border-left:5px solid ${COL[1]}"><b>${step(1, S.cardRows.length)}カード明細</b>
+        <p class="muted">カード会社のサイトの「明細」から「CSV ダウンロード」で保存したファイル。カードが2枚なら2つとも。PDF や画面の写しは読めません。</p>
+        <label class="btn pri" style="cursor:pointer;background:${COL[1]};border-color:${COL[1]}">カード明細のファイルを選ぶ<input type="file" id="cardfiles" accept=".csv,text/csv" multiple style="display:none"></label>
+        ${have(cardsM, '行')}
+        ${(() => { const hs = new Map(); S.cardRows.forEach(r => { const k = r.holder ? 'h:' + r.holder : 'c:' + r.card; const v = hs.get(k) || { n: 0, label: r.holder ? `${r.card}・${r.holder}` : r.card }; v.n++; hs.set(k, v); }); if (hs.size < 2) return ''; const sk = k => k.startsWith('h:') ? (S.settings.skipHolders || []).includes(k.slice(2)) : (S.settings.skipCards || []).includes(k.slice(2));
+          return `<div style="margin-top:12px"><b>帳簿に使うカード</b><p class="muted">別の店や別会社のカードなど、別に管理するものは「使わない」にしてください（入れた記録は残ります）。</p><div class="list">${[...hs].map(([k, v]) => `<div class="it" style="cursor:default"><div class="m"><div class="p">${esc(v.label)}</div><div class="s">${v.n}行</div></div><button class="chip ${sk(k) ? '' : 'on'}" data-skip="${esc(k)}|0">使う</button><button class="chip ${sk(k) ? 'on' : ''}" data-skip="${esc(k)}|1">使わない</button></div>`).join('')}</div></div>`; })()}</div>
+      <div class="card" style="border-left:5px solid ${COL[2]}"><b>${step(2, S.platform.length && !unsetN)}ネットの購入履歴</b>
+        <p class="muted">Amazon・楽天・Yahoo などの購入履歴（CSV）。サイトはファイルの中身から見分けます。</p>
+        <label class="btn pri" style="cursor:pointer;background:${COL[2]};border-color:${COL[2]}">購入履歴のファイルを選ぶ<input type="file" id="platfiles" accept=".csv,text/csv" multiple style="display:none"></label>
+        ${have(sitesM, '件')}
+        ${tails.size ? `<div style="margin-top:12px"><b>このカードは会社のもの？</b>${unsetN ? ` <span class="st sq">${unsetN}枚 未回答</span>` : ''}<p class="muted">履歴には個人のカードの買い物も入っています。カードの下4桁ごとに一度だけ選んでください。会社のカードの注文だけを帳簿に使います。</p><div class="list">${tailQ}</div></div>` : ''}</div>
+      ${S.imports.length || S.trash.some(t => t.kind === 'import') ? `<details class="card" id="impbox" ${impOpen ? 'open' : ''}><summary style="cursor:pointer">入れたファイル（${S.imports.length}）・取り消す</summary><div class="list">${S.imports.map(i => `<div class="it" style="cursor:default"><div class="m"><div class="p">${esc(i.label)}</div><div class="s">${i.count}${i.kind === 'card' ? '行' : '件'}</div></div><button class="btn sm danger" data-imptrash="${esc(i.id)}">取り消す</button></div>`).join('')}${S.trash.map((t, i) => t.kind !== 'import' ? '' : `<div class="it" style="cursor:default;opacity:.7"><div class="m"><div class="p">${esc(t.label)}</div><div class="s">取り消し済み（ゴミ箱）</div></div><button class="btn sm" data-restore="${i}">戻す</button></div>`).join('')}</div>${S.trash.some(t => t.kind === 'import') ? '<p class="muted">完全に消すには、下の「ゴミ箱を空にする」を押してください（レシートのゴミ箱も一緒に空になります）。</p><button class="btn sm danger" data-emptytrash>' + (pendingEmpty ? 'もう一度押すと、完全に消えます' : 'ゴミ箱を空にする') + '</button>' : ''}</details>` : ''}
+      ${S.cardRows.length ? `<button class="btn ${justIn ? 'pri' : ''} big" data-v="book">帳簿を見る →</button>` : ''}
+      <p class="muted" style="margin-top:12px">「速報（未確定）」ではなく、確定した明細を入れてください。前の月と重なっても、同じ行は二重になりません。</p>`;
+  }
+
+  /* ---------- ③ 帳簿 ---------- */
+  const rowBy = id => S.cardRows.find(r => r.id === id);
+  const recBy = id => R.receipts.find(r => r.id === id) || S.receipts.find(r => r.id === id);
+  const platBy = id => S.platform.find(p => p.id === id);
+  // 勘定科目：候補（最大5件）を上に、その下に全部
+  const catSel = (id, cur, cands) => { const cs = (cands || []).map(c => c.cat); return `<select data-cat="${esc(id)}" style="flex:1"><option value="">勘定科目を選ぶ</option>${cs.length ? `<optgroup label="候補">${cs.map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup>` : ''}<optgroup label="すべて">${S.settings.categories.filter(c => !cs.includes(c)).map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</optgroup></select>`; };
+  // 決まりに使う言葉：お店の名前の最初のまとまり（「ENEOS ﾏﾂﾓﾄSS」→「ENEOS」）。Amazon など店名だけの決まりは作らない（注文の照合が効かなくなるため）
+  const ruleWord = p => { const full = C.nfkc(p || '').trim(), w = full.split(/[\s*＊]+/)[0] || ''; if (C.siteOf(w) || /^paypay$/i.test(w)) return full; return w.length >= 2 ? w : ''; };
+  // 何と結べたかを行に出す（このアプリが付け合わせた結果。freee との違いはここ）
+  const evBadge = t => { const e = t.evidence || [], ps = e.map(platBy).filter(Boolean); if (ps.length) { const p = ps[0], items = ps.flatMap(x => x.items || []); return `<span class="st sc">🛒 ${esc(p.platform)} ${esc(String(p.date).slice(5))} の注文と一致</span> <span class="muted">${esc(items[0] || '')}${items.length > 1 ? ` ほか${items.length - 1}点` : ''}</span>`; }
+    const rc = e.map(recBy).find(Boolean); if (rc) return `<span class="st sc">🧾 レシートと一致</span>${rc.memo ? ` <span class="muted">${esc(rc.memo)}</span>` : ''}`; if (e.length) return '<span class="st sc">🧾 レシート</span>'; if ((t.flags || []).includes('高額・証拠なし')) return '<span class="st sq">1万円以上・証拠なし</span>'; if ((t.flags || []).includes('少額・証拠なし')) return '<span class="st">少額・証拠なし</span>'; if ((t.flags || []).includes('証拠なし')) return '<span class="st sq">証拠なし</span>'; return '<span class="st">明細のみ</span>'; };
+  const inM = t => month === 'all' || String(t.date || '').startsWith(month);
+
+  function qCards() {
+    const W = R.whatIs.filter(w => { const r = w.row && rowBy(w.row), rc = w.receipt && recBy(w.receipt), p = w.platform && platBy(w.platform); const d = r ? r.date : rc ? (rc.ext && rc.ext.date) : p ? p.date : ''; return month === 'all' || !d || String(d).startsWith(month); });
+    if (!W.length) return '<div class="done"><b>✓</b>質問はありません</div>';
+    const txOf = rowId => R.tx.find(t => t.id === 'T:' + rowId) || {};
+    const one = (w) => {
+      // レシートの質問は、レシートの画面と同じ形で出す（写真を見て答えられる）
+      { const x = w.receipt && /dup|unknownpay|mixed|cardmissing|unreadable/.test(w.kind) && R.receipts.find(y => y.id === w.receipt); if (x) return `<div class="card list">${recItem(x)}</div>`; }
+      const i = R.whatIs.indexOf(w), r = w.row && rowBy(w.row), rc = w.receipt && recBy(w.receipt), p = w.platform && platBy(w.platform);
+      const head = r ? `${esc(r.date.slice(5))} ${esc(r.payee)} <b>${yen(r.amount)}</b>` : rc ? `レシート ${esc((rc.ext && rc.ext.date || '').slice(5))} ${esc(rc.ext && rc.ext.store || '')} <b>${rc.ext && rc.ext.total != null ? yen(rc.ext.total) : ''}</b>${rc.memo ? `<div class="muted">ひとこと：${esc(rc.memo)}</div>` : ''}` : p ? `${esc(p.platform)} ${esc(p.date.slice(5))} <b>${yen(p.total)}</b><div class="muted">${esc(p.items.join(' / '))}</div>` : '';
+      let a = '';
+      if (w.kind === 'noevidence' || w.kind === 'refund') { const t = txOf(w.row), wd = w.kind === 'noevidence' && ruleWord(r.payee); a = `<div class="row" style="margin-top:8px">${catSel('q:' + w.row, t.category, t.cands)}</div>${wd ? `<label class="chip" style="margin:6px 0"><input type="checkbox" data-rule="${esc(w.row)}" value="${esc(wd)}"> 次から「${esc(wd)}」は、レシートなしでこの科目にする</label>` : ''}<div class="row"><button class="btn sm pri" data-ans="${i}|cat">これで決める</button></div>`; }
+      else if (w.kind === 'ambiguous') a = `<div class="opts">${w.options.map(o => { const e = platBy(o) || recBy(o); const t = e && e.items ? `${e.platform} ${e.date.slice(5)} ${e.items.join(' / ')} ${yen(e.total)}` : e ? `レシート ${(e.ext && e.ext.store) || ''} ${e.ext && e.ext.total != null ? yen(e.ext.total) : ''}` : o; return `<button class="btn sm" data-ans="${i}|link|${esc(o)}">${esc(t)}</button>`; }).join('')}</div>`;
+      else if (w.kind === 'dup') a = `<div class="row"><button class="btn sm" data-ans="${i}|dup">同じレシート（後の方を外す）</button><button class="btn sm" data-ans="${i}|notdup">別のレシート</button></div>`;
+      else if (w.kind === 'platformmissing') a = `<div class="row"><button class="btn sm" data-ans="${i}|platother">カード以外で払った</button><button class="btn sm" data-ans="${i}|personal">個人の買い物</button></div>`;
+      else if (rc) a = `<div class="row"><button class="btn sm" data-ans="${i}|cash">現金で払った</button><button class="btn sm" data-ans="${i}|cardwait">カードで払った（次の明細に出る）</button></div>`;
+      return `<div class="card"><div class="q" style="font-size:16px">${esc(w.q)}</div><div>${head}</div>${a}</div>`;
+    };
+    // 同じお店の「証拠のない明細」は1つにまとめて、1回で全部に当てる（freee・MF の「まとめて登録」と同じ）
+    const groups = new Map(), singles = [];
+    W.forEach(w => { const r = w.kind === 'noevidence' && rowBy(w.row), wd = r && ruleWord(r.payee); if (wd) { if (!groups.has(wd)) groups.set(wd, []); groups.get(wd).push(w); } else singles.push(w); });
+    const g = ([wd, ws]) => {
+      if (ws.length === 1) return one(ws[0]);
+      const rows = ws.map(w => rowBy(w.row)), gid = 'g:' + wd, t = txOf(ws[0].row);
+      return `<div class="card"><div class="q" style="font-size:16px">「${esc(wd)}」${ws.length}件　レシートも注文も見つかりません</div>
+        <details><summary class="muted">${yen(rows.reduce((a, r) => a + r.amount, 0))}・${esc(rows[0].date.slice(5))}〜${esc(rows[rows.length - 1].date.slice(5))}（開いて見る）</summary>${rows.map(r => `<div class="muted">${esc(r.date.slice(5))} ${esc(r.payee)} ${yen(r.amount)}</div>`).join('')}</details>
+        <div class="row" style="margin-top:8px">${catSel(gid, t.category, t.cands)}</div>
+        <label class="chip" style="margin:6px 0"><input type="checkbox" data-rule="${esc(gid)}" value="${esc(wd)}" checked> 次から「${esc(wd)}」も、レシートなしでこの科目にする</label>
+        <div class="row"><button class="btn sm pri" data-ans="${esc(gid)}|cat">${ws.length}件まとめて決める</button></div></div>`;
+    };
+    return [...[...groups].sort((a, b) => b[1].length - a[1].length).map(g), ...singles.map(one)].join('');
+  }
+
+  function vBook() {
+    if (!S.cardRows.length && !S.receipts.length) return `<h2>帳簿</h2><div class="card" style="text-align:center;padding:32px 16px"><div style="font-size:40px">📄</div><p>まだ何も入っていません。</p><p class="muted">「明細を入れる」でカード明細・購入履歴を入れるか、「レシート」で写真を送ると、ここに並びます。</p><div class="row" style="justify-content:center"><button class="btn pri" data-v="up">明細を入れる</button><button class="btn" data-v="rec">レシートを送る</button></div></div>`;
+    const sus = t => t.src && R.suspect.has(t.src.id); // 同じレシートの疑い：答えるまで合計に入れない
+    const all = R.tx.filter(t => inM(t) && !sus(t)), sum = a => a.reduce((x, t) => x + (t.amount || 0), 0);
+    const q = R.whatIs.length, todo = all.filter(t => t.status === '確認待ち'), done = all.filter(t => t.status === '確定');
+    if (!tab) tab = q ? 'q' : 'todo';
+    const months = [...new Set(R.tx.map(t => String(t.date || '').slice(0, 7)).filter(Boolean))].sort();
+    const asked = t => t.status === 'これ何？';
+    // 3つがそろったか：金額（カード明細かレシート）・証拠（レシートか注文）・科目（人が OK）
+    const hasAmt = t => t.amount != null && !!t.date, hasEv = t => (t.evidence || []).length > 0, evOk = t => hasEv(t) || (!asked(t) && !(t.flags || []).includes('証拠なし'));
+    const mk = (ok, l) => `<span class="st ${ok ? 'sc' : 'sq'}">${ok ? '✓' : '―'} ${l}</span>`;
+    const from = t => t.src && t.src.card ? 'カード明細の金額' : t.method === '翌月明細待ち' ? 'カード払い・レシートの金額（明細が届いたら自動で1つになります）' : t.src && t.src.ext ? `${t.method}・レシートの金額` : `${t.method || ''}`;
+    const line = (t, conf) => `<div class="it" style="cursor:default;flex-wrap:wrap;align-items:flex-start"><div class="d">${esc((t.date || '').slice(5).replace('-', '/'))}</div><div class="m"><div class="p">${esc(t.payee)}</div><div class="s" style="white-space:normal">${esc(from(t))}</div></div><div class="a">${yen(t.amount)}</div>
+      <div style="flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center">${mk(hasAmt(t), '金額')}${hasEv(t) ? mk(true, '証拠') : `<span class="st">証拠なし${evOk(t) ? 'でOK' : ''}</span>`}${mk(conf, conf ? '科目' : t.category ? '科目（候補）' : '科目')} ${hasEv(t) && t.src && t.src.card ? evBadge(t) : ''}</div>
+      <div style="flex-basis:100%;display:flex;gap:8px;align-items:center;margin-top:4px">${conf ? `<span style="flex:1"><b>${esc(t.category || '')}</b>${exAt(t) ? ` <span class="st">freee へ書き出し済み</span>` : ''}</span><button class="btn sm" data-unconf="${esc(t.id)}">やり直す</button>` : `${catSel(t.id, t.category, t.cands)}<button class="btn sm pri" data-conf="${esc(t.id)}">OK</button>`}</div>
+      ${!conf && t.suggestedBy ? `<div class="muted" style="flex-basis:100%;font-size:13px">候補の理由：${esc(t.suggestedBy)}</div>` : ''}</div>`;
+    const tabBtn = (k, l, n) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${l} ${n}</button>`;
+    const say = { q: 'アプリだけでは決められなかったものです。答えると「科目を選ぶ」へ進みます。', todo: '金額と証拠はそろっています。科目が合っていれば OK を押してください。', done: '3つともそろいました。下のボタンで freee に渡せます。' }[tab];
+    let body = '';
+    if (tab === 'q') { const su = S.settings.smallUnder || 0; body = qCards() + (!S.cardRows.length ? '' : `<details class="card" id="smallbox" ${smallOpen ? 'open' : ''}><summary style="cursor:pointer">設定：少額で証拠のないもの（今は${su ? yen(su) + '未満は聞かない' : '全部聞く'}）</summary><p class="muted" style="margin:6px 0">この金額より安く、レシートも注文も見つからないものは聞かずに、${esc(S.settings.smallCategory)}を候補にして「科目を選ぶ」に入れます。</p><div class="chips">${[0, 1000, 3000, 5000].map(v => `<button class="chip ${su === v ? 'on' : ''}" data-small="${v}">${v ? yen(v) + '未満' : '全部聞く'}</button>`).join('')}</div>
+        <div class="row" style="margin-top:6px"><span class="muted">名前から科目が分からないときの科目</span><select data-smallcatsel style="width:auto">${S.settings.categories.map(c => `<option ${c === S.settings.smallCategory ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        ${R.small ? (() => { const sm = R.tx.filter(t => (t.flags || []).includes('少額・証拠なし')); return `<details style="margin-top:6px"><summary class="muted">聞かなかった少額 ${sm.length}件・${yen(sm.reduce((a, t) => a + t.amount, 0))}</summary>${sm.map(t => `<div class="muted">${esc(t.date.slice(5))} ${esc(t.payee)} ${yen(t.amount)} → ${esc(t.category || '')}</div>`).join('')}</details>`; })() : ''}</details>`); }
+    if (tab === 'todo') body = todo.length ? `<div class="row" style="margin:4px 0 8px"><button class="btn sm" data-confall ${todo.some(t => t.category) ? '' : 'disabled'}>候補のまま全部 OK（${todo.filter(t => t.category).length}件）</button></div><div class="card list">${todo.map(t => line(t, false)).join('')}</div>` : '<div class="done"><b>✓</b>科目を選ぶものはありません</div>';
+    if (tab === 'done') body = done.length ? `<div class="card list">${done.map(t => line(t, true)).join('')}</div>` : '<div class="done">まだ完了したものはありません</div>';
+    const meter = (l, n, how) => `<div style="display:flex;gap:10px;align-items:center;margin-top:8px"><b style="width:3em;flex:none">${l}</b><div style="flex:1"><div class="bar" style="margin:0"><i style="width:${all.length ? Math.round(n / all.length * 100) : 0}%"></i></div><div class="muted" style="font-size:13px">${how}</div></div><span style="flex:none;font-variant-numeric:tabular-nums"><b>${n}</b> / ${all.length}</span></div>`;
+    const fresh = done.filter(t => !exAt(t));
+    return `<h2>帳簿</h2>
+      ${months.length > 1 ? `<div class="chips">${['all', ...months].map(m => `<button class="chip ${month === m ? 'on' : ''}" data-month="${m}">${m === 'all' ? 'すべて' : esc(m.replace('-', '年')) + '月'}</button>`).join('')}</div>` : ''}
+      <div class="card" id="meters"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>3つそろえば完了</b><span>${all.length}件　<b style="font-size:20px">${yen(sum(all))}</b></span></div>
+        ${meter('金額', all.filter(hasAmt).length, 'カード明細かレシートから')}${meter('証拠', all.filter(evOk).length, 'レシートか購入履歴と自動で照合')}${meter('科目', done.length, '候補から選んで OK')}</div>
+      <div class="tabs">${tabBtn('q', '質問', q)}${tabBtn('todo', '科目を選ぶ', todo.length)}${tabBtn('done', '完了', done.length)}</div>
+      <p class="muted" style="margin:0 0 10px">${say}</p>
+      ${body}
+      ${tab === 'done' ? `<div class="card" style="margin-top:16px"><b>freee に渡す</b><p class="muted">まだ渡していない ${fresh.length}件を、freee に取り込めるファイルにします。一度渡したものは次から入りません（渡し済み ${done.length - fresh.length}件）。</p><button class="btn pri" data-export ${fresh.length ? '' : 'disabled'}>${fresh.length ? `freee 用のファイルを作る（${fresh.length}件）` : '新しく渡すものはありません'}</button></div>` : ''}`;
+  }
+  let smallOpen = false, impOpen = false;
+  // 書き出し済みか：カード明細が来る前にレシートの行で渡したものも、渡し済みとして扱う
+  const exKeys = t => [t.id, ...(t.src && t.src.card ? (t.evidence || []).map(e => 'T:' + e) : [])].filter(k => (S.exported || {})[k]);
+  const exAt = t => exKeys(t).length > 0;
+
+  async function answer(i, act, arg) {
+    if (String(i).startsWith('g:')) return answerGroup(i);
+    const w = R.whatIs[+i]; if (!w) return;
+    const d = x => { S.decisions.push({ ...x, ts: now(), user: S.settings.user }); log(w.row || w.receipt || w.platform, '答え', w.q, JSON.stringify(x)); };
+    if (act === 'cat') {
+      const cat = (document.querySelector(`[data-cat="${CSS.escape('q:' + w.row)}"]`) || {}).value || '';
+      if (!cat) return toast('勘定科目を選んでください');
+      const id = 'T:' + w.row; S.overrides[id] = { ...(S.overrides[id] || {}), category: cat };
+      d({ type: 'noevidence', row: w.row });
+      const rb = document.querySelector(`[data-rule="${CSS.escape(w.row)}"]`);
+      if (rb && rb.checked) { S.settings.rules.push({ word: rb.value, business: '', category: cat, noEvidence: true }); log('設定', '決まりを追加', '', `${rb.value}：${cat}`); }
+    }
+    if (act === 'link') d({ type: 'link', row: w.row, evidence: arg });
+    if (act === 'dup' && !toTrash(w.receipt)) return;
+    if (act === 'notdup') d({ type: 'notdup', receipt: w.receipt });
+    if (act === 'cash') d({ type: 'cash', receipt: w.receipt });
+    if (act === 'cardwait') d({ type: 'method', receipt: w.receipt, method: '翌月明細待ち' });
+    if (act === 'platother') d({ type: 'platpay', platform: w.platform, pay: 'カード以外（ギフト残高など）' });
+    if (act === 'personal') d({ type: 'platbiz', platform: w.platform, biz: false });
+    await commit('記録しました');
+  }
+  async function answerGroup(gid) {
+    const wd = gid.slice(2), cat = (document.querySelector(`[data-cat="${CSS.escape(gid)}"]`) || {}).value || '';
+    if (!cat) return toast('勘定科目を選んでください');
+    const ws = R.whatIs.filter(w => w.kind === 'noevidence' && ruleWord((rowBy(w.row) || {}).payee) === wd);
+    ws.forEach(w => { const id = 'T:' + w.row; S.overrides[id] = { ...(S.overrides[id] || {}), category: cat }; S.decisions.push({ type: 'noevidence', row: w.row, ts: now(), user: S.settings.user }); });
+    log(wd, 'まとめて答え', '', `${ws.length}件：${cat}`);
+    const rb = document.querySelector(`[data-rule="${CSS.escape(gid)}"]`);
+    if (rb && rb.checked) { S.settings.rules.push({ word: wd, business: '', category: cat, noEvidence: true }); log('設定', '決まりを追加', '', `${wd}：${cat}`); }
+    await commit(`${ws.length}件 記録しました`);
+  }
+  const confirmTx = (t, cat) => { S.overrides[t.id] = { ...(S.overrides[t.id] || {}), category: cat, confirmed: true }; log(t.id, '確定', '', cat); };
+
+  /* ---------- 画面の切り替え ---------- */
+  /* ---------- はじめに：名前と保存先だけ決めて始める ---------- */
+  // 名前は人ごと（ドライブ版は Google アカウントごと）に覚える。ログインではなく、記録に「誰が」を残すため
+  let meKey = 'local', st0 = null, start = null, loadErr = '';
+  const setMe = () => { const n = (S.settings.names || {})[meKey]; if (n) S.settings.user = n; };
+  const needName = () => (window.KEEP_LOCAL || Store.status) && !(S.settings.names || {})[meKey];
+  function vStart() {
+    if (loadErr) return `<div class="card" style="border-color:var(--warn)"><b>開けませんでした</b><p>${esc(loadErr)}</p><button class="btn pri" data-reload>もう一度開く</button></div>`;
+    const pick = Store.status && !st0.ready, cur = (S.settings.names || {})[meKey] || '';
+    const num = n => `<span style="display:inline-flex;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;font-weight:700;margin-right:8px;background:var(--acc);color:#fff">${n}</span>`;
+    const opt = (v, t, s, on) => `<label class="it" style="cursor:pointer;gap:10px"><input type="radio" name="where" value="${esc(v)}" ${on ? 'checked' : ''} style="width:20px;height:20px;flex:none"><div class="m"><div class="p">${esc(t)}</div><div class="s" style="white-space:normal">${esc(s)}</div></div></label>`;
+    const where = pick ? `<p style="margin:8px 0 0"><b>Google ドライブ</b> <span class="muted">${esc(st0.email)}</span></p>
+        ${st0.found.length ? `<div class="list">${st0.found.map((f, i) => opt('use:' + f.id, '前の続きから使う', `最後の保存 ${f.date}`, !i)).join('')}${opt('root', '新しく始める', '空の帳簿を作ります', false)}</div>` : '<p class="muted" style="margin:4px 0 0">「経理まとめるくん（データ）」というフォルダを作って保存します</p>'}`
+      : `<p style="margin:8px 0 0">${Store.status ? '<b>Google ドライブ</b>（設定済み）' : 'この端末の中 <span class="muted">（お試し版のため）</span>'}</p>`;
+    return `${cur ? '' : `<div style="display:flex;align-items:center;gap:6px;margin:4px 0 8px"><img width="112" height="112" style="flex:none" alt="経理まとめるくん" src="${$('#kun').src}"><div class="card" style="margin:0;padding:10px 14px"><b>経理まとめるくんです！</b><br>レシートと明細は、ぼくがまとめます。</div></div>`}<h2>${cur ? '名前と保存先' : 'はじめに'}</h2>
+      <div class="card"><b>${num(1)}あなたの名前</b><input type="text" id="myname" value="${esc(cur)}" placeholder="例：山田" maxlength="30" autocomplete="name" aria-label="あなたの名前" style="width:100%;margin-top:8px"></div>
+      <div class="card"><b>${num(2)}データの保存先</b>${where}</div>
+      <button class="btn pri big" data-start>${cur ? 'これでよい' : 'はじめる'}</button>
+      ${window.KEEP_LOCAL && !cur ? '<p style="text-align:center;margin-top:14px"><button class="btn sm" data-demo>使っている様子を見る（架空のデータ）</button></p>' : ''}`;
+  }
+  async function doStart(t) {
+    const name = $('#myname').value.trim(); if (!name) { toast('名前を入れてください'); return $('#myname').focus(); }
+    if (Store.status && !st0.ready) {
+      const r = document.querySelector('[name=where]:checked'); const w = r ? r.value : 'root';
+      t.disabled = true; t.textContent = '保存先を用意しています…';
+      try { await Store.begin(w); st0.ready = true; await loadAll(); } catch (e) { toast('用意できませんでした：' + e.message); return render(); }
+    }
+    S.settings.names = { ...S.settings.names, [meKey]: name }; setMe(); start = false; await commit('');
+  }
+  async function loadAll() { S = (await Store.load()) || blank(); S.settings = { ...blank().settings, ...S.settings }; setMe(); R = C.compute(S); markSaved(); }
+
+  // お試し版の画面では、ファイルとして保存できないことがある。そのときは中身を出して、コピーできるようにする
+  function csvBox(name, csv) {
+    const b = document.createElement('div'); b.id = 'csvbox'; b.className = 'card'; b.style.cssText = 'position:fixed;left:12px;right:12px;top:60px;z-index:20;max-width:720px;margin:0 auto;box-shadow:0 8px 40px rgba(0,0,0,.35)';
+    b.innerHTML = '<b>この画面ではファイルに保存できません</b><p class="muted" style="margin:6px 0">中身をコピーして、メモ帳などに貼り、下の名前で保存してください。</p><p class="n" style="margin:6px 0"></p><textarea readonly style="width:100%;height:180px;font-size:13px"></textarea><div class="row" style="margin-top:8px"><button class="btn pri" data-k="c">コピー</button><button class="btn" data-k="x">閉じる</button></div>';
+    b.querySelector('.n').textContent = name; const ta = b.querySelector('textarea'); ta.value = csv;
+    b.addEventListener('click', async e => { const k = e.target.dataset.k; if (!k) return; e.stopPropagation(); if (k === 'x') return b.remove(); try { await navigator.clipboard.writeText(csv); } catch (x) { ta.select(); document.execCommand('copy'); } e.target.textContent = 'コピーしました'; });
+    document.body.appendChild(b);
+  }
+  // お試し版の知らせ：どこに保存されるか、見本を見ているか
+  function notice() {
+    if (S.demo) return `<div class="card" style="background:var(--acc-bg);border-color:var(--acc)"><b>3か月分をほぼ終えた様子です</b>（架空のデータ）<br>質問と科目は、だいたい答えてあります。残りを押して試せます。<div class="row" style="margin-top:8px"><button class="btn sm pri" data-demoend>見るのを終えて、自分で始める</button></div></div>`;
+    if (!window.KEEP_LOCAL || start) return '';
+    if (/閉じると消えます/.test(Store.name)) return '<div class="card" style="background:var(--warn-bg);border-color:var(--warn)"><b>この画面では保存できません。閉じると消えます。</b><br>Safari か Chrome で開き、プライベートモードを切ってください。</div>';
+    const empty = !S.cardRows.length && !S.receipts.length && !S.platform.length;
+    return empty ? `<div class="card"><b>お試し版です。</b>入れたものは、この端末の中だけに保存されます。別の端末には出ません。<div class="row" style="margin-top:8px"><button class="btn sm" data-demo>使っている様子を見る（架空のデータ）</button></div></div>` : '<p class="muted" style="margin:0 0 10px;font-size:13px">お試し版：この端末の中だけに保存しています</p>';
+  }
+  // 見本：3か月使ったあとの姿にする。ほとんど答え終わり、質問と科目選びを少しだけ残す（架空のデータ専用）
+  async function demoFinish() {
+    const guess = t => { const s = C.nfkc(`${t.payee} ${t.content || ''}`); const k = [[/サーバー|モバイル|通信|ネット/, '通信費'], [/電力|デンリ|ガス|水道/, '水道光熱費'], [/温泉|ホテル|宿|ロープ|鉄道|駐車|高速|SUICA|スイカ/i, '旅費交通費'], [/石油|ENEOS|給油|タイヤ|SS/, '車両費'], [/食|コーヒー|パン|カレー|甘酒|ようかん/, '仕入高'], [/箱|テープ|梱包/, '荷造運賃'], [/のぼり|広告/, '広告宣伝費']].find(([re]) => re.test(s)); return k ? k[1] : '消耗品費'; };
+    for (let i = 0; i < 3; i++) {
+      const left = { noevidence: 1, ambiguous: 1, dup: 1 }, keepWord = {};
+      R.whatIs.forEach(w => {
+        const row = rowBy(w.row), D = x => S.decisions.push({ ...x, ts: now(), user: S.settings.user });
+        if (w.kind === 'noevidence') { const g = ruleWord(row.payee); if (row.amount >= 10000 && !keepWord.x && !guessFixed(row.payee)) keepWord.x = g; if (keepWord.x === g) return; const id = 'T:' + w.row; S.overrides[id] = { ...(S.overrides[id] || {}), category: guess(row) }; D({ type: 'noevidence', row: w.row }); }
+        else if (w.kind === 'ambiguous') { if (left.ambiguous-- > 0) return; const best = w.options.map(o => [o, C.sim(row.payee, ((R.receipts.find(r => r.id === o) || {}).ext || {}).store || '')]).sort((a, b) => b[1] - a[1])[0]; if (!S.decisions.some(d => d.evidence === best[0])) D({ type: 'link', row: w.row, evidence: best[0] }); }
+        else if (w.kind === 'dup') { if (left.dup-- > 0) return; D({ type: 'notdup', receipt: w.receipt }); }
+        else if (w.kind === 'unknownpay') D({ type: 'cash', receipt: w.receipt });
+        else if (w.kind === 'cardmissing') D({ type: 'method', receipt: w.receipt, method: '翌月明細待ち' });
+      });
+      R = C.compute(S);
+    }
+    const open = R.tx.filter(t => t.status === '確認待ち').sort((a, b) => a.date < b.date ? 1 : -1); open.slice(4).forEach(t => { S.overrides[t.id] = { ...(S.overrides[t.id] || {}), category: t.category || guess(t), confirmed: true }; });
+    R = C.compute(S); await commit('');
+  }
+  const guessFixed = p => /利用料|通信|デンリ|電力|会費/.test(C.nfkc(p));
+  async function loadDemo() {
+    if (!window.DEMO) await new Promise((ok, ng) => { const x = document.createElement('script'); x.src = 'demo-lite.js'; x.onload = ok; x.onerror = ng; document.head.appendChild(x); });
+    const D = window.DEMO, names = S.settings.names; S = blank(); S.demo = true; Object.assign(S.settings, D.settings, { names }); setMe();
+    // レシートの写真の代わりに、読み取った中身を書いた絵を作る
+    const pics = {}; for (const x of D.receipts) { const k = x.photo_key || x.id; if (!pics[k]) { const c = document.createElement('canvas'); c.width = 260; c.height = 340; const g = c.getContext('2d'), m = x.read; g.fillStyle = '#fffdf8'; g.fillRect(0, 0, 260, 340); g.fillStyle = '#222'; g.font = '17px sans-serif'; g.fillText('領収書（見本）', 18, 34); [m.store || '（かすれ）', `${m.date || '日付 ？'}  ${m.time || ''}`, '', '合計  ' + (m.total != null ? yen(m.total) : '？'), ...(m.payWords || '').split(/[、,\s]+/).slice(0, 4)].forEach((t, i) => g.fillText(t, 18, 74 + i * 30, 224)); pics[k] = c.toDataURL('image/jpeg', 0.7); }
+      const pid = uid('ph'); await Store.putPhoto(pid, pics[k]); const m = Object.fromEntries(Object.entries(x.read).filter(([, v]) => v != null && v !== ''));
+      S.receipts.push({ id: x.id, photo: pid, sig: photoSig(pics[k] + (x.photo_key || x.id)), text: '', memo: x.memo || '', category: S.settings.categories.includes(x.category) ? x.category : '', uploaded_at: x.sent_at, uploaded_by: S.settings.user, manual: m, readBy: 'Claude' }); }
+    R = C.compute(S); start = false; view = 'book'; tab = null; month = 'all'; await addCsvs(D.files, 'demo'); await demoFinish(); document.querySelectorAll('.toast').forEach(x => x.remove()); window.scrollTo(0, 0);
+  }
+  function render() {
+    saveMark();
+    const V = { rec: vRec, up: vUp, book: vBook, set: vSet };
+    // 読み取りの終わりなどで描き直すとき、書きかけの文字は残す
+    const keyOf = x => x.id ? '#' + x.id : ['rd', 'rt', 'rs'].filter(k => x.dataset[k]).map(k => `[data-${k}="${CSS.escape(x.dataset[k])}"]`)[0], act = document.activeElement;
+    const draft = [...document.querySelectorAll('#main input')].filter(x => /text|number|date/.test(x.type) && x.value !== x.defaultValue && keyOf(x)).map(x => [keyOf(x), x.value]), foc = act && act.closest && act.closest('#main') && act.tagName === 'INPUT' && keyOf(act);
+    $('#nav').style.display = $('#gear').style.display = start ? 'none' : ''; $('#main').innerHTML = notice() + (start ? vStart() : V[view]());
+    if (keepDraft) { draft.forEach(([k, v]) => { const x = $(k); if (x) x.value = v; }); if (foc && $(foc)) $(foc).focus(); } keepDraft = false;
+    loadThumbs();
+    if (view === 'rec') { if (justSaved) { const el = [...document.querySelectorAll('[data-recedit]')].find(x => x.dataset.recedit === justSaved); const it = el ? el.closest('.it') : document.querySelector('main .list .it'); if (it) it.scrollIntoView({ block: 'center' }); } }
+    const n = R ? R.whatIs.length : 0;
+    $('#nav').innerHTML = [['rec', '📷', 'レシート'], ['up', '⇪', '明細を入れる'], ['book', '≡', '帳簿']].map(([k, i, l]) => `<button data-v="${k}" class="${view === k ? 'on' : ''}"><b>${i}</b>${l}${k === 'book' && n ? `<span class="badge">${n}</span>` : ''}</button>`).join('');
+  }
+  document.addEventListener('click', async e => {
+    const t = e.target.closest('button'); if (!t) return; const ds = t.dataset;
+    if (ds.v) { view = ds.v; justSaved = null; sheetFor = null; editRec = null; pendingEmpty = false; if (view !== 'up') justIn = false; render(); window.scrollTo(0, 0); return; }
+    if ('start' in ds) return doStart(t);
+    if ('reload' in ds) { t.disabled = true; loadErr = ''; return boot(); }
+    if ('myname' in ds) { start = true; return render(); }
+    if ('bkmake' in ds) return makeBackup();
+    if ('bkgo' in ds) return restore();
+    if ('bkno' in ds) { bkWait = null; bkOpen = true; return render(); }
+    if ('bkfolder' in ds) { const u = await Store.folder(); const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); return; }
+    if ('bkdays' in ds) { t.disabled = true; bkOpen = true; try { bkDays = await Store.backups(); } catch (err) { toast('読めませんでした：' + err.message); } return render(); }
+    if (ds.bkday) { t.disabled = true; try { const st = await Store.backup(ds.bkday); bkWait = { state: st, at: (bkDays.find(x => x.name === ds.bkday) || {}).at, missing: 0 }; bkOpen = true; render(); $('#bkbox').scrollIntoView(); } catch (err) { toast('読めませんでした：' + err.message); } return; }
+    if ('demo' in ds) { t.disabled = true; t.textContent = '読み込んでいます…'; try { await loadDemo(); } catch (err) { toast('見本を読み込めませんでした'); render(); } return; }
+    if ('demoend' in ds) { const ph = S.receipts.concat(S.trash.filter(x => x.kind === 'receipt').map(x => x.data)).map(r => r.photo), names = S.settings.names; S = blank(); S.settings.names = names; setMe(); sheetFor = null; tab = null; month = 'all'; view = 'rec'; start = needName(); await commit(''); try { await Store.dropPhotos(ph); } catch (err) { } return; }
+    if (ds.tab) { tab = ds.tab; return render(); }
+    if (ds.month) { month = ds.month; return render(); }
+    if (ds.tail) { const [tl, k] = ds.tail.split('|'); const st = S.settings; const comp = C.tails(st.companyCards).filter(x => x !== tl); st.tailMap = { ...(st.tailMap || {}) }; delete st.tailMap[tl]; if (k === 'biz') comp.push(tl); else st.tailMap[tl] = 'personal'; st.companyCards = comp.join(','); log('設定', 'カードの下4桁', tl, k === 'biz' ? '会社' : '個人'); return commit(k === 'biz' ? '会社のカードにしました' : '個人のカードにしました'); }
+    if (ds.ans) { const [i, act, arg] = ds.ans.split('|'); return answer(i, act, arg); }
+    if (ds.conf) { const tx = R.tx.find(x => x.id === ds.conf); const cat = (document.querySelector(`[data-cat="${CSS.escape(ds.conf)}"]`) || {}).value; if (!tx) return; if (!cat) return toast('勘定科目を選んでください'); confirmTx(tx, cat); return commit(''); }
+    if (ds.unconf) { const ut = R.tx.find(x => x.id === ds.unconf), exk = ut ? exKeys(ut) : [], ex = exk.length > 0; if (ex && pendingUnconf !== ds.unconf) { pendingUnconf = ds.unconf; return toast('これはもう freee に書き出しています。外すなら、もう一度押してください（freee 側も直してください）'); } pendingUnconf = null; const o = S.overrides[ds.unconf] = S.overrides[ds.unconf] || { category: (ut || {}).category || '' }; if (o) { o.confirmed = false; log(ds.unconf, '確定を外す', '', ''); } if (ex) exk.forEach(k => delete S.exported[k]); return commit(ex ? 'やり直せるようにしました（freee 側も直してください）' : '確定を外しました'); }
+    if (ds.recmore) { moreFor = ds.recmore; return $('#more').click(); }
+    if (ds.joinprev) return joinPrev(ds.joinprev);
+    if (ds.reread) { const r = S.receipts.find(x => x.id === ds.reread); if (!r) return; try { const u = await photoOf(r.photo); const j = readInto(r.id, [u], async () => u); keepDraft = true; render(); return j; } catch (e) { return toast(e.message); } }
+    if ('camopen' in ds) return openCam();
+    if ('camshot' in ds) return camShot();
+    if ('camclose' in ds) return stopCam();
+    if ('camdone' in ds) return camDone();
+    if ('install' in ds) { try { const d = await window.claude.use('desktop'); await d.install.request(); } catch (e) { toast('入れられませんでした'); } return; }
+    if (ds.rsave) { const id = ds.rsave, r = S.receipts.find(x => x.id === id); if (!r) return; const q = k => document.querySelector(`[data-${k}="${CSS.escape(id)}"]`); const total = q('rt').value === '' ? null : Math.round(+q('rt').value), date = q('rd').value || null, store = q('rs').value.trim();
+      const before = JSON.stringify(r.manual || {}); { const { date: d0, total: t0, store: s0, ...keep } = r.manual || {}; if (t0 !== total) delete keep.cardPaid; r.manual = { ...keep, ...(date ? { date } : {}), ...(total != null ? { total } : {}), ...(store ? { store } : {}) }; } r.readBy = '人'; if (q('rp')) setPay(id, q('rp').value); const cat = (q('rc') || {}).value || ''; if (cat !== (r.category || '')) { log(id, 'レシートの費用', r.category || '', cat); r.category = cat; } log(id, 'レシートの読み取り', before, JSON.stringify(r.manual)); editRec = null; justSaved = id; return commit('保存しました'); }
+    if (ds.notdup) { S.decisions = S.decisions.filter(x => !(x.type === 'dup' && x.receipt === ds.notdup)); S.decisions.push({ type: 'notdup', receipt: ds.notdup, ts: now(), user: S.settings.user }); log(ds.notdup, '別のレシート', '', ''); return commit('別のレシートとして数えます'); }
+    if (ds.isdup) { const [a, of] = ds.isdup.split('|'); log(a, '同じレシート', '', of); if (!toTrash(a)) return; return commit('1枚にしました（重なった方はゴミ箱へ）'); }
+    if (ds.rectrash) { if (!toTrash(ds.rectrash)) return; return commit('消しました（ゴミ箱から戻せます）'); }
+    if (ds.restore !== undefined) { const [x] = S.trash.splice(+ds.restore, 1); if (!x) return;
+      if (x.kind === 'import') { const a = new Set(S.cardRows.map(r => r.id)), b = new Set(S.platform.map(r => r.id)); S.imports.push(x.data.imp); S.cardRows.push(...x.data.rows.filter(r => !a.has(r.id))); S.platform.push(...x.data.pl.filter(r => !b.has(r.id))); log('取り込み', 'ゴミ箱から戻す', x.label, ''); impOpen = true; return commit('戻しました'); }
+      S.receipts.push(x.data); log(x.data.id, 'ゴミ箱から戻す', '', ''); trashOpen = true; return commit('戻しました'); }
+    if (ds.imptrash) { const id = ds.imptrash, imp = S.imports.find(x => x.id === id); if (!imp) return; impOpen = true;
+      const rows = S.cardRows.filter(r => r.imp === id), pl = S.platform.filter(r => r.imp === id), ids = new Set([...rows, ...pl].map(x => x.id));
+      const fixed = R.tx.filter(t => t.status === '確定' && ((t.src && ids.has(t.src.id)) || (t.evidence || []).some(e => ids.has(e)))).length;
+      if (fixed) return toast(`このファイルの中に、帳簿で「完了」にしたものが ${fixed}件あります。先に帳簿で「やり直す」を押してください`);
+      S.cardRows = S.cardRows.filter(r => r.imp !== id); S.platform = S.platform.filter(r => r.imp !== id); S.imports = S.imports.filter(x => x.id !== id);
+      S.trash.push({ kind: 'import', ts: now(), user: S.settings.user, label: imp.label, data: { imp, rows, pl } }); log('取り込み', 'ゴミ箱へ', imp.label, ''); return commit('取り消しました（「戻す」で戻せます）'); }
+    if ('emptytrash' in ds) { if (!pendingEmpty) { pendingEmpty = true; trashOpen = true; impOpen = true; return render(); } pendingEmpty = false; trashOpen = false; const ph = S.trash.filter(x => x.kind === 'receipt' && x.data.photo).map(x => x.data.photo), n = S.trash.length; S.trash = []; log('ゴミ箱', '空にした', `${n}件`, ''); await commit('ゴミ箱を空にしました'); await saveQ; try { await Store.dropPhotos(ph); } catch (err) { } return; }
+    if (ds.setpay) { const [id, v] = ds.setpay.split('|'); setPay(id, v); return commit(''); }
+    if (ds.recedit !== undefined) { editRec = ds.recedit || null; justSaved = null; return render(); }
+    if (ds.smallcat !== undefined) { return; }
+    if (ds.small !== undefined) { smallOpen = true; const v = +ds.small; log('設定', '少額で聞かない', S.settings.smallUnder || 0, v); S.settings.smallUnder = v; return commit(v ? `${yen(v)}未満は聞かないようにしました` : '全部聞くようにしました'); }
+    if (ds.skip) { const [k, on] = ds.skip.split('|'), key = k.startsWith('h:') ? 'skipHolders' : 'skipCards', v = k.slice(2); const list = (S.settings[key] || []).filter(x => x !== v); if (on === '1') list.push(v); S.settings[key] = list; log('設定', '帳簿に使うカード', v, on === '1' ? '使わない' : '使う'); return commit(on === '1' ? `${v} は帳簿に使わないようにしました` : `${v} を帳簿に使います`); }
+    if (ds.setcat !== undefined) { const r = S.receipts.find(x => x.id === sheetFor); if (!r) return; const c = r.category === ds.setcat ? '' : ds.setcat; log(r.id, 'レシートの費用', r.category || '', c); r.category = c; return commit(''); }
+    if ('setmemo' in ds) { const r = S.receipts.find(x => x.id === sheetFor); if (!r) return; r.memo = ($('#memo').value || '').trim(); log(r.id, 'レシートのひとこと', '', r.memo); return commit('保存しました'); }
+    if (ds.reccat !== undefined) { recCat = recCat === ds.reccat ? null : ds.reccat; return render(); }
+    if ('confall' in ds) { const list = R.tx.filter(inM).filter(x => x.status === '確認待ち' && x.category); list.forEach(x => confirmTx(x, x.category)); return commit(`${list.length}件 OK にしました`); }
+    if ('export' in ds) { S.exported = S.exported || {}; const list = R.tx.filter(inM).filter(x => x.status === '確定' && !exAt(x)); list.forEach(x => { S.exported[x.id] = now(); }); const csv = C.toAccountingCSV(list, S.settings, 'freee'), fname = `freee取引_${month === 'all' ? now().slice(0, 10) : month}.csv`;
+      const dl = window.claude && window.claude.use ? await Promise.race([window.claude.use('downloads'), new Promise(ok => setTimeout(() => ok(null), 1500))]).catch(() => null) : null;
+      if (dl) { try { await dl.save({ filename: fname, data: csv }); } catch (err) { list.forEach(x => { delete S.exported[x.id]; }); return toast(err && err.code === 'declined' ? '保存をやめました' : '保存できませんでした：' + ((err && err.message) || '')); } }
+      else if (window.KEEP_LOCAL && window.claude && window.claude.use) { csvBox(fname, csv); }
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = fname; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500); } log('書き出し', 'freee', '', `${month} ${list.length}件`); return commit(`${list.length}件 書き出しました`); }
+  });
+  document.addEventListener('change', async e => {
+    const id = e.target.id;
+    if (id === 'bkfile') { const f = e.target.files[0]; if (!f) return; try { bkWait = await B.open(await f.arrayBuffer()); } catch (err) { bkWait = null; toast(err.message); } bkOpen = true; return render(); }
+    if (e.target.dataset.smallcatsel !== undefined) { log('設定', '少額のときの科目', S.settings.smallCategory, e.target.value); S.settings.smallCategory = e.target.value; return commit('少額のときの科目を変えました'); }
+    if (e.target.dataset.setcatsel !== undefined) { const r = S.receipts.find(x => x.id === sheetFor); if (r && e.target.value) { log(r.id, 'レシートの費用', r.category || '', e.target.value); r.category = e.target.value; return commit(''); } return; }
+    if (e.target.dataset.reccatsel !== undefined) { recCat = e.target.value || null; return render(); }
+    if (id === 'more') { const f = e.target.files[0]; e.target.value = ''; if (f && moreFor) return addMore(moreFor, f); return; }
+    if (id === 'cam' || id === 'pick') { const fs = [...e.target.files]; e.target.value = ''; return fs.length ? addReceipts(fs) : undefined; }
+    if (id === 'cardfiles') return addCsvs([...e.target.files], 'card');
+    if (id === 'platfiles') return addCsvs([...e.target.files], 'plat');
+  });
+
+  async function boot() {
+    try { if (Store.status) { st0 = await Store.status(); meKey = st0.email || 'local'; } if (st0 && !st0.ready) { S = blank(); R = C.compute(S); } else await loadAll(); }
+    // ドライブが読めないときに、空の帳簿として始めない
+    catch (e) { S = blank(); R = C.compute(S); if (Store.status) loadErr = e.message; }
+    start = !S.demo && (!!loadErr || needName());
+    view = window.matchMedia && matchMedia('(max-width: 700px)').matches ? 'rec' : S.cardRows.length ? 'book' : 'up';
+    render();
+    // Claude のデスクトップアプリで開いているときは、PC のアプリとして入れられる
+    if (window.claude && window.claude.use) window.claude.use('desktop').then(async d => { const st = d && d.install ? await d.install.state().catch(() => '') : ''; if (st !== installState) { installState = st; render(); } }).catch(() => { });
+  }
+  boot();
+})();
+
+</script>
+</body>
+</html>
+<!-- keiri-app end -->
