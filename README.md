@@ -4,3 +4,4 @@
 
 - `app.html`：最新の画面。アプリを開いたときに、自動で読み込まれます。
 - ここにあるのはプログラムだけです。レシートや帳簿は、使う人それぞれの Google ドライブに保存され、ここには入りません。
+- `reader/`：レシートの文字をスマホの中で読む部品（PaddleOCR.js・PP-OCRv6・OpenCV.js：Apache-2.0、onnxruntime-web：MIT）。
