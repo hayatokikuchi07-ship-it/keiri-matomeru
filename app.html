@@ -86,7 +86,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 <div hidden><input type="file" id="cam" accept="image/*" capture="environment"><input type="file" id="more" accept="image/*" capture="environment"><input type="file" id="pick" accept="image/*,.pdf" multiple></div>
 <main id="main"><p style="text-align:center;padding:40px 0" class="muted">開いています…</p></main>
 <nav id="nav"></nav>
-<script>window.BUILD = '2026-12-31 02:54';</script>
+<script>window.BUILD = '2026-12-31 13:58';</script>
 <script>
 /* クレカ・レシート集計 — 計算の中身（画面なし）
  * ブラウザでも Node でも同じコードが動く。同じ入力なら毎回同じ結果を返す。
@@ -1240,6 +1240,53 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
 </script>
 <script>
+/* 選んだファイルを、どの形でも「表の文字（CSV）」にそろえる：CSV・タブ区切り・Excel（.xlsx）・それらが入った ZIP
+ * 計算だけ。ファイルは外に送らず、この画面の中で開く
+ */
+(function (root) {
+  'use strict';
+  const C = root.Core, B = root.Backup, X = {}, dec = new TextDecoder();
+  const q = v => /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v, attr = (s, k) => { const m = s.match(new RegExp('(?:^|\\s)' + k + '="([^"]*)"')); return m ? un(m[1]) : null; };
+  const un = s => s.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  // ふりがな（rPh）は中身に入れない
+  const texts = s => [...s.replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, '').matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?t>/g)].map(m => un(m[1])).join('');
+  const colNo = r => [...r.replace(/\d/g, '')].reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  /* Excel：シートごとに CSV にする。日付は Excel では「日数の数字」なので、書式を見て年月日に戻す */
+  X.xlsx = m => {
+    const get = n => m.has(n) ? dec.decode(m.get(n)) : '', wb = get('xl/workbook.xml'), rel = new Map([...get('xl/_rels/workbook.xml.rels').matchAll(/<(?:\w+:)?Relationship\s([^>]*)>/g)].map(x => [attr(x[1], 'Id'), attr(x[1], 'Target')]));
+    if (!wb) throw new Error('Excel のファイルとして開けません');
+    const str = [...get('xl/sharedStrings.xml').matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)].map(x => texts(x[1])), st = get('xl/styles.xml'), base = /<(?:\w+:)?workbookPr[^>]*date1904="(1|true)"/.test(wb) ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
+    const own = new Map([...st.matchAll(/<(?:\w+:)?numFmt\s([^>]*)>/g)].map(x => [attr(x[1], 'numFmtId'), attr(x[1], 'formatCode') || ''])), xfs = [...((st.match(/<(?:\w+:)?cellXfs[\s\S]*?<\/(?:\w+:)?cellXfs>/) || [''])[0]).matchAll(/<(?:\w+:)?xf\s([^>]*)>/g)].map(x => attr(x[1], 'numFmtId') || '0');
+    const isDate = s => { const id = xfs[+s] || '0', f = own.get(id); return f != null ? /[ymd年月日]/i.test(f.replace(/"[^"年月日]*"|\[[^\]]*\]|\\./g, '').replace(/General/gi, '')) : +id >= 14 && +id <= 17 || +id === 22 || +id >= 27 && +id <= 36 || +id >= 50 && +id <= 58; };
+    const day = v => { const d = new Date(base + Math.round(v * 86400) * 1000), p = n => String(n).padStart(2, '0'), t = v % 1 ? ` ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}` : ''; return `${d.getUTCFullYear()}/${p(d.getUTCMonth() + 1)}/${p(d.getUTCDate())}${t}`; };
+    return [...wb.matchAll(/<(?:\w+:)?sheet\s([^>]*)>/g)].filter(x => !/hidden/i.test(attr(x[1], 'state') || '')).map(x => {
+      const t = rel.get(attr(x[1], 'r:id')) || '', s = get(t.startsWith('/') ? t.slice(1) : 'xl/' + t), rows = [];
+      for (const r of s.matchAll(/<(?:\w+:)?row\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)) { const out = []; let at = 0;
+        for (const c of (r[1] || '').matchAll(/<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) { const a = c[1], ref = attr(a, 'r'), i = ref ? colNo(ref) : at, k = attr(a, 't'), v = ((c[2] || '').match(/<(?:\w+:)?v[^>]*>([\s\S]*?)<\/(?:\w+:)?v>/) || [])[1]; at = i + 1;
+          let o = k === 'inlineStr' ? texts(c[2] || '') : v == null ? '' : k === 's' ? str[+v] || '' : un(v); if (o && (!k || k === 'n')) { const n = Number(o); if (isFinite(n)) o = isDate(attr(a, 's')) && n > 0 ? day(n) : String(Math.round(n * 1e6) / 1e6); } while (out.length < i) out.push(''); out[i] = o; }
+        rows.push(out.map(q).join(',')); }
+      return { name: attr(x[1], 'name') || '', csv: rows.join('\r\n') };
+    }).filter(s => s.csv.replace(/[,\s]/g, ''));
+  };
+  /* 1つのファイル → [{ name, csv, part }]。part は、中に何枚もあるうちの1つ（関係のない表が混ざる） */
+  X.open = async (name, buf) => {
+    const u = new Uint8Array(buf); if (!u.length) throw new Error('中身が空です');
+    if (u[0] === 0x50 && u[1] === 0x4b) { const m = await B.unzip(u);
+      if (m.has('xl/workbook.xml')) { const s = X.xlsx(m); if (!s.length) throw new Error('中身が空です'); return s.map(x => ({ name: s.length > 1 ? `${name}（${x.name}）` : name, csv: x.csv, part: s.length > 1 })); }
+      const out = []; for (const [n, d] of m) if (/\.(csv|tsv|txt|xlsx)$/i.test(n) && !/(^|\/)(__MACOSX|\.)/.test(n)) out.push(...(await X.open(n.split('/').pop(), d)).map(x => ({ ...x, part: true })));
+      if (!out.length) throw new Error('中に明細のファイルがありません'); return out; }
+    if (u[0] === 0x25 && u[1] === 0x50) throw new Error('PDF は読めません。カード会社やお店のサイトで CSV か Excel を選んでください');
+    if (u[0] === 0xD0 && u[1] === 0xCF) throw new Error('古い Excel の形か、パスワード付きです。Excel で開いて「.xlsx」で保存し直してください');
+    if (u[0] === 0xFF && u[1] === 0xD8 || u[0] === 0x89 && u[1] === 0x50) throw new Error('写真は「レシート」の画面で入れてください');
+    let t = u[0] === 0xFF && u[1] === 0xFE ? new TextDecoder('utf-16le').decode(u).replace(/^\uFEFF/, '') : C.decode(u); const h = t.slice(0, 2000);
+    if ((h.match(/\t/g) || []).length > (h.match(/,/g) || []).length) t = t.split(/\r?\n/).map(l => l.split('\t').map(c => /^".*"$/.test(c) ? c : q(c)).join(',')).join('\r\n');
+    return [{ name, csv: t }];
+  };
+  root.Files = X;
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script>
 /* レシートの文字を、この端末の中で読む（PaddleOCR。写真はどこにも送らない・鍵も料金もいらない）。
    部品（約27MB）は最初の1回だけ取り寄せて、端末にとっておく。使えない端末・取り寄せられないときは、呼んだ側が今までどおり Google で読む */
 (function (root) {
@@ -1298,7 +1345,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
  */
 (function () {
   'use strict';
-  const C = window.Core, Store = window.Store;
+  const C = window.Core, Store = window.Store, X = window.Files;
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const yen = n => (n < 0 ? '−' : '') + '¥' + Math.abs(Math.round(n || 0)).toLocaleString('ja-JP');
@@ -1610,8 +1657,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   }
   async function addCsvs(files, slot) {
     const msgs = [];
-    for (const f of files) {
-      const text = f.csv != null ? f.csv : C.decode(await f.arrayBuffer()), d = C.detectCsv(text, f.name);
+    // CSV・Excel・ZIP のどれでも、先に「表の文字」へそろえる
+    const list = []; for (const f of files) { if (f.csv != null) { list.push(f); continue; } try { const xs = await X.open(f.name, await f.arrayBuffer()), hit = xs.filter(x => C.detectCsv(x.csv, x.name).kind); if (!hit.length) msgs.push(`${f.name}：カード明細でも購入履歴でもないようです`); list.push(...hit); } catch (e) { msgs.push(`${f.name}：${e.message}`); } }
+    for (const f of list) {
+      const text = f.csv, d = C.detectCsv(text, f.name);
       if (d.kind === 'card') {
         const name = cardName(text, f.name); let rows;
         try { rows = C.readCardCsv(text, name, f.name); } catch (e) { msgs.push(`${f.name}：読めません（${e.message}）`); continue; }
@@ -1743,14 +1792,14 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
     const step = (n, done) => `<span style="display:inline-flex;width:28px;height:28px;border-radius:50%;align-items:center;justify-content:center;font-weight:700;margin-right:6px;background:${done ? 'var(--ok)' : COL[n]};color:#fff">${done ? '✓' : n}</span>`;
     return `<h2>明細を入れる <span class="muted">月に1回</span></h2>
       <div class="card" style="border-left:5px solid ${COL[1]}"><b>${step(1, S.cardRows.length)}カード明細</b>
-        <p class="muted">カード会社のサイトの「明細」から「CSV ダウンロード」で保存したファイル。カードが2枚なら2つとも。PDF や画面の写しは読めません。</p>
-        <label class="btn pri" style="cursor:pointer;background:${COL[1]};border-color:${COL[1]}">カード明細のファイルを選ぶ<input type="file" id="cardfiles" accept=".csv,text/csv" multiple style="display:none"></label>
+        <p class="muted">カード会社のサイトの「明細」で保存したファイル（CSV・Excel）。カードが2枚なら2つとも。PDF や画面の写しは読めません。</p>
+        <label class="btn pri" style="cursor:pointer;background:${COL[1]};border-color:${COL[1]}">カード明細のファイルを選ぶ<input type="file" id="cardfiles" multiple style="display:none"></label>
         ${have(cardsM, '行')}
         ${(() => { const hs = new Map(); S.cardRows.forEach(r => { const k = r.holder ? 'h:' + r.holder : 'c:' + r.card; const v = hs.get(k) || { n: 0, label: r.holder ? `${r.card}・${r.holder}` : r.card }; v.n++; hs.set(k, v); }); if (hs.size < 2) return ''; const sk = k => k.startsWith('h:') ? (S.settings.skipHolders || []).includes(k.slice(2)) : (S.settings.skipCards || []).includes(k.slice(2));
           return `<div style="margin-top:12px"><b>帳簿に使うカード</b><p class="muted">別の店や別会社のカードなど、別に管理するものは「使わない」にしてください（入れた記録は残ります）。</p><div class="list">${[...hs].map(([k, v]) => `<div class="it" style="cursor:default"><div class="m"><div class="p">${esc(v.label)}</div><div class="s">${v.n}行</div></div><button class="chip ${sk(k) ? '' : 'on'}" data-skip="${esc(k)}|0">使う</button><button class="chip ${sk(k) ? 'on' : ''}" data-skip="${esc(k)}|1">使わない</button></div>`).join('')}</div></div>`; })()}</div>
       <div class="card" style="border-left:5px solid ${COL[2]}"><b>${step(2, S.platform.length && !unsetN)}ネットの購入履歴</b>
-        <p class="muted">Amazon・楽天・Yahoo などの購入履歴（CSV）。サイトはファイルの中身から見分けます。</p>
-        <label class="btn pri" style="cursor:pointer;background:${COL[2]};border-color:${COL[2]}">購入履歴のファイルを選ぶ<input type="file" id="platfiles" accept=".csv,text/csv" multiple style="display:none"></label>
+        <p class="muted">Amazon・楽天・Yahoo などの購入履歴（CSV・Excel・ZIP）。サイトはファイルの中身から見分けます。</p>
+        <label class="btn pri" style="cursor:pointer;background:${COL[2]};border-color:${COL[2]}">購入履歴のファイルを選ぶ<input type="file" id="platfiles" multiple style="display:none"></label>
         ${have(sitesM, '件')}
         ${tails.size ? `<div style="margin-top:12px"><b>このカードは会社のもの？</b>${unsetN ? ` <span class="st sq">${unsetN}枚 未回答</span>` : ''}<p class="muted">履歴には個人のカードの買い物も入っています。カードの下4桁ごとに一度だけ選んでください。会社のカードの注文だけを帳簿に使います。</p><div class="list">${tailQ}</div></div>` : ''}</div>
       ${S.imports.length || S.trash.some(t => t.kind === 'import') ? `<details class="card" id="impbox" ${impOpen ? 'open' : ''}><summary style="cursor:pointer">入れたファイル（${S.imports.length}）・取り消す</summary><div class="list">${S.imports.map(i => `<div class="it" style="cursor:default"><div class="m"><div class="p">${esc(i.label)}</div><div class="s">${i.count}${i.kind === 'card' ? '行' : '件'}</div></div><button class="btn sm danger" data-imptrash="${esc(i.id)}">取り消す</button></div>`).join('')}${S.trash.map((t, i) => t.kind !== 'import' ? '' : `<div class="it" style="cursor:default;opacity:.7"><div class="m"><div class="p">${esc(t.label)}</div><div class="s">取り消し済み（ゴミ箱）</div></div><button class="btn sm" data-restore="${i}">戻す</button></div>`).join('')}</div>${S.trash.some(t => t.kind === 'import') ? '<p class="muted">完全に消すには、下の「ゴミ箱を空にする」を押してください（レシートのゴミ箱も一緒に空になります）。</p><button class="btn sm danger" data-emptytrash>' + (pendingEmpty ? 'もう一度押すと、完全に消えます' : 'ゴミ箱を空にする') + '</button>' : ''}</details>` : ''}
